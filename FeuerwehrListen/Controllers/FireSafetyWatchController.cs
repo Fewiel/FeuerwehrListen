@@ -124,6 +124,10 @@ public class FireSafetyWatchController : ControllerBase
         if (watch.Status != ListStatus.Open)
             return BadRequest(new ApiError { Error = "Watch is closed" });
 
+        // Die Anforderung muss zu DIESER Wache gehoeren.
+        if (!(await _requirementRepo.GetByWatchIdAsync(id)).Any(r => r.Id == request.RequirementId))
+            return BadRequest(new ApiError { Error = "Requirement does not belong to this watch" });
+
         var member = await _memberRepo.FindByNameOrNumberAsync(request.MemberNumberOrName);
         if (member == null)
             return BadRequest(new ApiError { Error = "Member not found", Details = $"No active member found for: {request.MemberNumberOrName}" });
@@ -154,7 +158,8 @@ public class FireSafetyWatchController : ControllerBase
         if (watch.Status != ListStatus.Open)
             return BadRequest(new ApiError { Error = "Cannot delete entry from closed watch" });
 
-        await _entryRepo.DeleteAsync(entryId);
+        if (await _entryRepo.DeleteFromWatchAsync(id, entryId) == 0)
+            return NotFound(new ApiError { Error = "Entry not found in this list" });
 
         return Ok(new ApiResponse<string>
         {

@@ -67,18 +67,33 @@
                     <div class="col-md-6 mb-3">
                         <label class="form-label">QR-Code (optional)</label>
                         <div class="input-group">
-                            <input class="form-control" @bind="_qr" placeholder="scannen oder manuell eintragen" />
+                            <input class="form-control" @bind="_qr" placeholder="@(_hadQr && !_clearQr ? "hinterlegt – leer lassen = behalten" : "scannen oder manuell eintragen")" />
                             <button class="btn btn-outline-info" type="button" @onclick="() => _showQrScannerModal = true"><i class="bi bi-qr-code-scan"></i> Scannen</button>
                             @if (!string.IsNullOrWhiteSpace(_qr))
                             {
                                 <button class="btn btn-outline-danger" type="button" @onclick="() => _qr = string.Empty"><i class="bi bi-trash"></i></button>
                             }
                         </div>
+                        @if (_hadQr)
+                        {
+                            <div class="form-check mt-1">
+                                <input class="form-check-input" type="checkbox" id="clearQr" @bind="_clearQr" />
+                                <label class="form-check-label small" for="clearQr">Hinterlegten QR-Code entfernen</label>
+                            </div>
+                        }
                     </div>
                     }
                     @if (_role == "Admin")
                     {
-                        <div class="col-md-6 mb-3"><label class="form-label">Admin-PIN (optional)</label><input class="form-control" @bind="_pin" maxlength="10" placeholder="z.B. 1234" /></div>
+                        <div class="col-md-6 mb-3"><label class="form-label">Admin-PIN (optional)</label><input class="form-control" @bind="_pin" maxlength="10" placeholder="@(_hadPin && !_clearPin ? "hinterlegt – leer lassen = behalten" : "z.B. 1234")" />
+                            @if (_hadPin)
+                            {
+                                <div class="form-check mt-1">
+                                    <input class="form-check-input" type="checkbox" id="clearPin" @bind="_clearPin" />
+                                    <label class="form-check-label small" for="clearPin">Hinterlegte PIN entfernen</label>
+                                </div>
+                            }
+                        </div>
                     }
                     @if (_editId is null)
                     {
@@ -269,6 +284,8 @@
     private bool _hasCreatedAt;
     private int? _editId;
     private string _username = "", _firstName = "", _lastName = "", _email = "", _role = "User", _password = "", _qr = "", _pin = "";
+    // QR-Code und PIN liegen nur gehasht vor: beim Bearbeiten bleibt leer = unveraendert.
+    private bool _hadQr, _hadPin, _clearQr, _clearPin;
     private bool _hasListAccess = true;
     private bool _fullAccess = true;
     private bool _allowEnrollment;
@@ -323,7 +340,7 @@
 
     private void ShowAdd()
     {
-        _editId = null; _username = ""; _firstName = ""; _lastName = ""; _email = ""; _role = "User"; _password = ""; _qr = ""; _pin = "";
+        _editId = null; _username = ""; _firstName = ""; _lastName = ""; _email = ""; _role = "User"; _password = ""; _qr = ""; _pin = ""; _hadQr = _hadPin = _clearQr = _clearPin = false;
         _hasListAccess = true; _keyIds = new();
         // Neue Benutzer: Bereiche bewusst auswaehlen (Bestandsnutzer haben per Migration Vollzugang).
         _fullAccess = false; _modules = new(); _allowEnrollment = false; _memberId = 0;
@@ -333,7 +350,7 @@
     private void Edit(UserDto u)
     {
         _editId = u.Id; _username = u.Username; _firstName = u.FirstName; _lastName = u.LastName; _email = u.Email ?? "";
-        _role = u.Role; _password = ""; _qr = ""; _pin = ""; _sendWelcomeMail = false; _error = null; _showForm = true;
+        _role = u.Role; _password = ""; _qr = ""; _pin = ""; _hadQr = u.HasQr; _hadPin = u.HasPin; _clearQr = _clearPin = false; _sendWelcomeMail = false; _error = null; _showForm = true;
         _hasListAccess = u.HasListAccess;
         // Bei Vollzugang liefert der Server alle Bereiche -> beim Umschalten auf "ausgewaehlt" vorbelegt.
         _fullAccess = u.FullAccess; _modules = new HashSet<string>(u.Modules ?? new()); _allowEnrollment = u.AllowEnrollment; _memberId = u.MemberId ?? 0;
@@ -349,8 +366,7 @@
 
     private void GeneratePassword()
     {
-        var rnd = new Random();
-        _password = new string(Enumerable.Range(0, 12).Select(_ => PwChars[rnd.Next(PwChars.Length)]).ToArray());
+        _password = new string(Enumerable.Range(0, 14).Select(_ => PwChars[System.Security.Cryptography.RandomNumberGenerator.GetInt32(PwChars.Length)]).ToArray());
     }
 
     private async Task CopyFormPassword() => await CopyToClipboard(_password);
@@ -373,6 +389,7 @@
         _error = null;
         if (string.IsNullOrWhiteSpace(_username)) { _error = "Benutzername erforderlich."; return; }
         if (_editId is null && string.IsNullOrWhiteSpace(_password)) { _error = "Passwort erforderlich (bitte generieren oder eintragen)."; return; }
+        if (!string.IsNullOrEmpty(_password) && _password.Length < 10) { _error = "Das Passwort muss mindestens 10 Zeichen haben."; return; }
         var welcome = _editId is null && _sendWelcomeMail;
         if (welcome && string.IsNullOrWhiteSpace(_email)) { _error = "Für die Willkommens-Mail ist eine E-Mail-Adresse erforderlich."; return; }
 
@@ -389,6 +406,8 @@
                 Password = _password,
                 QrAuthCode = _qr,
                 AdminPin = _role == "Admin" ? _pin : "",
+                ClearQrAuthCode = _clearQr,
+                ClearAdminPin = _clearPin || _role != "Admin",
                 SendWelcomeMail = welcome,
                 HasListAccess = _hasListAccess,
                 FullAccess = _role == "Admin" || (_role != "Device" && _fullAccess),
@@ -398,7 +417,12 @@
                 KeyIds = _keyIds.ToList()
             };
             var resp = _editId is int id ? await Http.PutAsJsonAsync($"client-api/admin/users/{id}", body) : await Http.PostAsJsonAsync("client-api/admin/users", body);
-            if (!resp.IsSuccessStatusCode) { _error = "Speichern fehlgeschlagen."; return; }
+            if (!resp.IsSuccessStatusCode)
+            {
+                var msg = await resp.Content.ReadAsStringAsync();
+                _error = resp.StatusCode == System.Net.HttpStatusCode.BadRequest && msg.Length is > 0 and < 200 ? msg.Trim('"') : "Speichern fehlgeschlagen.";
+                return;
+            }
 
             // Bei Neuanlage generiertes Passwort einmalig anzeigen.
             if (_editId is null)

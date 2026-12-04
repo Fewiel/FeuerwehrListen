@@ -48,6 +48,8 @@ self.addEventListener('push', function (event) {
 self.addEventListener('notificationclick', function (event) {
     event.notification.close();
     var url = (event.notification.data && event.notification.data.url) || '/mein';
+    // Nur Pfade dieser App oeffnen (genau ein fuehrender Schraegstrich, kein "//" oder "/\\").
+    if (typeof url !== 'string' || url.charAt(0) !== '/' || url.charAt(1) === '/' || url.charAt(1) === '\\') url = '/mein';
     event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (list) {
         for (var i = 0; i < list.length; i++) {
             if ('focus' in list[i]) { list[i].navigate(url); return list[i].focus(); }

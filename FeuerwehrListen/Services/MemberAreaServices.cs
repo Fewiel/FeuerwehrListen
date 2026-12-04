@@ -174,6 +174,22 @@ public sealed class LoginThrottle
         return LockedUntil(account, ip);
     }
 
+    /// <summary>Nur die IP-Sperre (fuer Wege ohne Konto: QR-Code, API-Key, SSO-Secret).</summary>
+    public DateTime? LockedUntilIp(string? ip) =>
+        _cache.TryGetValue("lt:" + IpKey(ip), out Counter? c) && c != null && c.LockedUntil > DateTime.Now ? c.LockedUntil : null;
+
+    /// <summary>Fehlversuch nur je IP zaehlen. Ein fester Konto-Schluessel ("qr", "apikey")
+    /// wuerde sonst nach zehn Fehlversuchen von irgendwem den Weg fuer alle sperren.</summary>
+    public async Task<DateTime?> FailIpAsync(string? ip)
+    {
+        var now = DateTime.Now;
+        var i = Get(IpKey(ip));
+        i.Count++;
+        if (i.Count >= IpLimit && i.LockedUntil <= now) i.LockedUntil = now.Add(Window);
+        await Task.Delay(TimeSpan.FromMilliseconds(Math.Min(MaxDelay.TotalMilliseconds, 200 + 50 * i.Count)));
+        return LockedUntilIp(ip);
+    }
+
     public void Success(string? account) => _cache.Remove("lt:" + AcctKey(account));
 
     /// <summary>Konto-Sperre aufheben (Verwaltung).</summary>
@@ -194,6 +210,12 @@ public static class PasswordHasher
 
     public const int MinLength = 10;
 
+    private const string GenChars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";
+
+    /// <summary>Kryptografisch zufaelliges Passwort (ohne verwechselbare Zeichen).</summary>
+    public static string Generate(int length = 16) =>
+        new string(Enumerable.Range(0, length).Select(_ => GenChars[RandomNumberGenerator.GetInt32(GenChars.Length)]).ToArray());
+
     /// <summary>Fuer unbekannte Konten wird gegen diesen Hash geprueft, damit die Antwortzeit nicht
     /// verraet, ob ein Benutzername existiert.</summary>
     public static readonly string DummyHash = Hash(Guid.NewGuid().ToString());
@@ -203,4 +225,22 @@ public static class CardIds
 {
     /// <summary>128 Bit Zufall als 32 Hex-Zeichen - nicht erratbar, unabhaengig von der Mitglieds-Id.</summary>
     public static string NewPublicId() => Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
+}
+
+/// <summary>
+/// Geheime Codes, die per Gleichheit nachgeschlagen werden (QR-Anmeldecodes, API-Keys):
+/// gespeichert wird nur SHA-256. Die Codes sind lang und zufaellig genug, dass ein Salt
+/// nicht noetig ist - und ohne Salt bleibt das Nachschlagen per Index moeglich.
+/// </summary>
+public static class SecretCodes
+{
+    public const string Prefix = "sha256:";
+
+    public static bool IsHashed(string? value) => value != null && value.StartsWith(Prefix, StringComparison.Ordinal);
+
+    public static string Hash(string code) =>
+        Prefix + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(code))).ToLowerInvariant();
+
+    /// <summary>QR-Codes werden vor dem Hashen getrimmt (wie bisher beim Speichern).</summary>
+    public static string HashQr(string code) => Hash((code ?? "").Trim());
 }

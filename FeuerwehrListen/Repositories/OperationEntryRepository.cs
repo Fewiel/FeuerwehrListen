@@ -33,6 +33,10 @@ public class OperationEntryRepository
         return await _db.InsertWithInt32IdentityAsync(entry);
     }
 
+    /// <summary>Loescht einen Eintrag nur, wenn er zu dieser Liste gehoert. Rueckgabe: geloeschte Zeilen.</summary>
+    public Task<int> DeleteFromListAsync(int listId, int entryId) =>
+        _db.OperationEntries.Where(x => x.Id == entryId && x.OperationListId == listId).DeleteAsync();
+
     public async Task DeleteAsync(int id)
     {
         await _db.OperationEntries

@@ -220,7 +220,8 @@ public class AttendanceController : ControllerBase
         if (list.Status != ListStatus.Open)
             return BadRequest(new ApiError { Error = "Cannot delete entry from closed list" });
 
-        await _entryRepo.DeleteAsync(entryId);
+        if (await _entryRepo.DeleteFromListAsync(listId, entryId) == 0)
+            return NotFound(new ApiError { Error = "Entry not found in this list" });
 
         return Ok(new ApiResponse<string>
         {

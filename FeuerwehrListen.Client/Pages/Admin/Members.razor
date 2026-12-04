@@ -165,10 +165,8 @@
                     <div class="tagm-settings">
                         <label class="form-label small mb-1">Renderer-URL</label>
                         <input class="form-control form-control-sm mb-2" @bind="_helperUrl" placeholder="http://localhost:47800" />
-                        <label class="form-label small mb-1">OpenSCAD-Pfad (optional – sonst automatisch)</label>
-                        <input class="form-control form-control-sm mb-2" @bind="_openscadPath" placeholder="C:\Program Files\OpenSCAD\openscad.com" />
-                        <label class="form-label small mb-1">Eigene SCAD-Datei (optional – sonst mitgeliefert)</label>
-                        <input class="form-control form-control-sm mb-2" @bind="_scadPath" placeholder="C:\...\FeuerwehrTag\feuerwehr_tag.scad" />
+                        <div class="small text-muted mb-2">Eigener OpenSCAD-Pfad oder eigene SCAD-Vorlage: beim Start des Helfers angeben
+                            (<code>fwtag-helper.exe --openscad "…" --scad "…"</code>).</div>
                         <button type="button" class="btn btn-sm btn-primary" @onclick="SaveSettings">Speichern &amp; testen</button>
                         <div class="mt-2"><a href="/downloads/fwtag-helper.zip" download><i class="bi bi-download me-1"></i>Renderer-Tool (fwtag-helper) herunterladen</a> – auf dem PC entpacken &amp; <code>fwtag-helper.exe</code> starten. Benötigt OpenSCAD.</div>
                     </div>
@@ -263,8 +261,6 @@
 
     // Pro-Client-Einstellungen (localStorage)
     private string _helperUrl = "http://localhost:47800";
-    private string _openscadPath = "";
-    private string _scadPath = "";
     private string _helperStatus = "checking"; // checking | ok | no-openscad | down
 
     // Der lokale Renderer (localhost:47800) laeuft nur auf dem Admin-PC. Im WASM-Client
@@ -279,7 +275,7 @@
     private string HelperStatusText => _helperStatus switch
     {
         "ok" => "Lokaler Renderer verbunden",
-        "no-openscad" => "Renderer läuft – OpenSCAD nicht gefunden (Pfad in Einstellungen setzen)",
+        "no-openscad" => "Renderer läuft – OpenSCAD nicht gefunden (Helfer mit --openscad <Pfad> starten)",
         "down" => "Lokaler Renderer nicht erreichbar",
         _ => "Prüfe Renderer…"
     };
@@ -305,16 +301,12 @@
     private async Task LoadTagSettings()
     {
         _helperUrl = await Ls("fwtag_helper_url") ?? "http://localhost:47800";
-        _openscadPath = await Ls("fwtag_openscad") ?? "";
-        _scadPath = await Ls("fwtag_scad") ?? "";
     }
 
     private async Task SaveSettings()
     {
         if (string.IsNullOrWhiteSpace(_helperUrl)) _helperUrl = "http://localhost:47800";
         await SetLs("fwtag_helper_url", _helperUrl.Trim());
-        await SetLs("fwtag_openscad", _openscadPath?.Trim() ?? "");
-        await SetLs("fwtag_scad", _scadPath?.Trim() ?? "");
         _showSettings = false;
         await CheckHelper();
     }
@@ -326,7 +318,7 @@
         try
         {
             var ping = await Http.GetFromJsonAsync<HelperPing>($"{_helperUrl.TrimEnd('/')}/ping");
-            _helperStatus = ping is { Ok: true } ? (ping.OpenscadFound || !string.IsNullOrWhiteSpace(_openscadPath) ? "ok" : "no-openscad") : "down";
+            _helperStatus = ping is { Ok: true } ? (ping.OpenscadFound ? "ok" : "no-openscad") : "down";
         }
         catch { _helperStatus = "down"; }
     }
@@ -339,8 +331,6 @@
         try
         {
             var url = $"{_helperUrl.TrimEnd('/')}/tag?number={Uri.EscapeDataString(_tagNumber)}&name={Uri.EscapeDataString(_tagName)}";
-            if (!string.IsNullOrWhiteSpace(_openscadPath)) url += $"&openscad={Uri.EscapeDataString(_openscadPath.Trim())}";
-            if (!string.IsNullOrWhiteSpace(_scadPath)) url += $"&scad={Uri.EscapeDataString(_scadPath.Trim())}";
 
             var resp = await Http.GetAsync(url);
             if (!resp.IsSuccessStatusCode)

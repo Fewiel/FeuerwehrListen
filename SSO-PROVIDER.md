@@ -76,6 +76,8 @@ Browser-Weiterleitung (kein direkter API-Aufruf).
 | `client_id`     | ✅      | Die `client_id` des registrierten SSO-Clients                        |
 | `redirect_uri`  | ✅      | Muss **exakt** einer registrierten Redirect-URI entsprechen          |
 | `response_type` | ✅      | Muss `code` sein                                                     |
+| `code_challenge` | ⭕     | PKCE (empfohlen): Base64url(SHA-256(`code_verifier`))                |
+| `code_challenge_method` | ⭕ | Muss `S256` sein, wenn `code_challenge` gesetzt ist              |
 | `state`         | ⭕      | Beliebiger Wert, wird unverändert zurückgegeben (CSRF-Schutz empfohlen) |
 | `scope`         | ⭕      | Optional, wird derzeit nicht ausgewertet                             |
 
@@ -113,6 +115,7 @@ Content-Type: application/x-www-form-urlencoded
 | `client_id`     | ✅      | `client_id` des Clients                |
 | `client_secret` | ✅      | `client_secret` des Clients            |
 | `redirect_uri`  | ✅      | Muss der `redirect_uri` aus Schritt 1 entsprechen |
+| `code_verifier` | ⭕      | Pflicht, wenn in Schritt 1 `code_challenge` gesendet wurde (PKCE) |
 
 **Erfolg** `HTTP 200`:
 

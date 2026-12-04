@@ -1,39 +1,36 @@
-using Microsoft.Extensions.Caching.Memory;
+using System.Collections.Concurrent;
+using System.Security.Cryptography;
 
 namespace FeuerwehrListen.Services;
 
+/// <summary>
+/// Einmal-Token fuer den externen PDF-Export (/api/export/...?token=). Kryptografisch
+/// zufaellig, 1 Minute gueltig, an genau einen Pfad gebunden und atomar einloesbar
+/// (zwei parallele Aufrufe koennen dasselbe Token nicht beide verwenden).
+/// </summary>
 public class DownloadTokenService
 {
-    private readonly IMemoryCache _cache;
-
-    public DownloadTokenService(IMemoryCache cache)
-    {
-        _cache = cache;
-    }
+    private static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(1);
+    private readonly ConcurrentDictionary<string, (string Path, DateTime ExpiresUtc)> _tokens = new(StringComparer.Ordinal);
 
     public string CreateToken(string path)
     {
-        var token = Guid.NewGuid().ToString("N");
-        var cacheKey = GetCacheKey(token);
-        _cache.Set(cacheKey, path, new MemoryCacheEntryOptions
-        {
-            AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(1)
-        });
+        // Abgelaufene Eintraege nebenbei aufraeumen.
+        var now = DateTime.UtcNow;
+        foreach (var kv in _tokens)
+            if (kv.Value.ExpiresUtc < now) _tokens.TryRemove(kv.Key, out _);
+
+        var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
+        _tokens[token] = (path, now.Add(Lifetime));
         return token;
     }
 
     public bool ValidateAndConsume(string token, string path)
     {
-        var cacheKey = GetCacheKey(token);
-        if (_cache.TryGetValue<string>(cacheKey, out var storedPath) && string.Equals(storedPath, path, StringComparison.OrdinalIgnoreCase))
-        {
-            _cache.Remove(cacheKey);
-            return true;
-        }
-        return false;
+        if (string.IsNullOrEmpty(token) || !_tokens.TryGetValue(token, out var entry)) return false;
+        if (!string.Equals(entry.Path, path, StringComparison.Ordinal)) return false;
+        // Erst das erfolgreiche Entfernen zaehlt - damit ist die Einloesung atomar.
+        if (!_tokens.TryRemove(new KeyValuePair<string, (string, DateTime)>(token, entry))) return false;
+        return entry.ExpiresUtc >= DateTime.UtcNow;
     }
-
-    private static string GetCacheKey(string token) => $"download-token:{token}";
 }
-
-

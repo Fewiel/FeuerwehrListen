@@ -214,11 +214,12 @@
                                     <td>
                                         @if (_ac.ProxyRecognised) { <span class="badge bg-success">ja</span> }
                                         else { <span class="badge bg-secondary">nein</span> }
-                                        @if (!_ac.ProxyRecognised && !string.IsNullOrWhiteSpace(_ac.ForwardedFor))
+                                        @if (_ac.UntrustedProxyDetected)
                                         {
                                             <span class="text-danger ms-2">
-                                                Header kommt an, wird aber nicht ausgewertet – trage
-                                                <code>@_ac.RemoteIp</code> bei „Adressen des Reverse-Proxys“ ein.
+                                                Weiterleitungs-Header kommen an, der Absender ist aber kein hinterlegter Proxy – trage
+                                                <code>@_ac.RemoteIp</code> bei „Adressen des Reverse-Proxys“ ein. Bis dahin gelten
+                                                alle Anfragen über diesen Proxy als extern (keine Whitelist, kein Feuerwehrnetz).
                                             </span>
                                         }
                                     </td>
@@ -414,7 +415,8 @@
         bool HostProfileFound, List<string> HostProfileModules, bool ApproveOnlyHost,
         List<string> AllowedModules, bool Authenticated,
         string ConfiguredTrustedProxies, string ConfiguredTrustedNetworks,
-        bool LoginGateEnabled = false, bool IsLoginExemptIp = false, string? DeviceName = null);
+        bool LoginGateEnabled = false, bool IsLoginExemptIp = false, string? DeviceName = null,
+        bool UntrustedProxyDetected = false);
 
     // Nextcloud-Test
     private bool _ncTesting;

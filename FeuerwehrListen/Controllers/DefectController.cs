@@ -37,6 +37,8 @@ public class DefectController : ControllerBase
         if (!string.IsNullOrEmpty(status) && Enum.TryParse<DefectStatus>(status, true, out var parsed))
             statusFilter = parsed;
 
+        page = Math.Max(1, page);
+        pageSize = Math.Clamp(pageSize, 1, 200);
         var defects = await _defectRepo.GetPagedAsync(page, pageSize, statusFilter);
         var count = await _defectRepo.GetCountAsync(statusFilter);
 

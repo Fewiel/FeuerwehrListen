@@ -49,6 +49,20 @@ public class PushService
         return new VapidDetails(subject, pub!, priv!);
     }
 
+    private static readonly string[] PushHostSuffixes =
+    {
+        "fcm.googleapis.com", "android.googleapis.com", "push.services.mozilla.com",
+        "notify.windows.com", "push.apple.com"
+    };
+
+    /// <summary>Nur HTTPS-Adressen bekannter Push-Dienste (Chrome/Edge, Firefox, Windows, Apple).
+    /// Sonst koennte ein Mitglied den Server Anfragen an interne Adressen schicken lassen.</summary>
+    public static bool IsAllowedEndpoint(string? endpoint) =>
+        Uri.TryCreate(endpoint, UriKind.Absolute, out var u)
+        && u.Scheme == Uri.UriSchemeHttps && u.IsDefaultPort
+        && u.HostNameType == UriHostNameType.Dns
+        && PushHostSuffixes.Any(h => u.Host.Equals(h, StringComparison.OrdinalIgnoreCase) || u.Host.EndsWith("." + h, StringComparison.OrdinalIgnoreCase));
+
     public async Task SubscribeAsync(int memberId, string endpoint, string p256dh, string auth)
     {
         await _db.GetTable<MemberPushSubscription>().Where(s => s.Endpoint == endpoint).DeleteAsync();
@@ -103,6 +117,7 @@ public class PushService
             using var client = new WebPushClient();
             foreach (var s in subs)
             {
+                if (!IsAllowedEndpoint(s.Endpoint)) continue; // Altbestand vor der Pruefung
                 try { await client.SendNotificationAsync(new PushSubscription(s.Endpoint, s.P256dh, s.Auth), payload, vapid); }
                 catch (WebPushException ex) when (ex.StatusCode is System.Net.HttpStatusCode.Gone or System.Net.HttpStatusCode.NotFound)
                 {

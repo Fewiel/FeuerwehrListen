@@ -46,9 +46,7 @@ public sealed class DeviceSessionService
     public string? TokenFrom(HttpContext ctx)
     {
         if (ctx.Request.Cookies.TryGetValue(CookieName, out var c) && !string.IsNullOrWhiteSpace(c)) return c;
-        var internalHeader = ctx.Request.Headers["X-Fw-Internal"].ToString();
-        if (!string.IsNullOrEmpty(internalHeader)
-            && CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(internalHeader), Encoding.UTF8.GetBytes(_secret.Value)))
+        if (_secret.IsInternalRequest(ctx))
         {
             var h = ctx.Request.Headers[ForwardHeader].ToString();
             if (!string.IsNullOrWhiteSpace(h)) return h;
@@ -121,6 +119,7 @@ public sealed class DeviceSessionService
         ctx.Response.Cookies.Append(CookieName, token, new CookieOptions
         {
             HttpOnly = true,
+            // Hinter einem TLS-Proxy setzt die Proto-Middleware das Schema auf https.
             Secure = ctx.Request.IsHttps,
             SameSite = SameSiteMode.Lax,
             Expires = DateTimeOffset.Now.Add(Lifetime),

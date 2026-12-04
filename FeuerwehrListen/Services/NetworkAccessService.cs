@@ -46,10 +46,30 @@ public sealed class NetworkAccessService
         GetDevice(ctx) is { } d ? "device:" + d.SessionId : "ip:" + (GetClientIp(ctx)?.ToString() ?? "");
 
     /// <summary>Echter Server-eigener Self-Call (Server-Modus/Prerender)?</summary>
-    private bool IsInternalCall(HttpContext ctx)
+    private bool IsInternalCall(HttpContext ctx) => _secret.IsInternalRequest(ctx);
+
+    /// <summary>Kommt die Verbindung direkt von einem hinterlegten Reverse-Proxy?</summary>
+    public bool IsFromTrustedProxy(HttpContext ctx)
     {
-        var internalHeader = ctx.Request.Headers["X-Fw-Internal"].ToString();
-        return !string.IsNullOrEmpty(internalHeader) && internalHeader == _secret.Value;
+        var remote = Normalize(ctx.Connection.RemoteIpAddress);
+        var proxies = ParseList(_settings.GetSetting(SettingKeys.SecurityTrustedProxies));
+        return remote != null && proxies.Count > 0 && IsInAny(remote, proxies);
+    }
+
+    private static readonly string[] ForwardingHeaders =
+        { "X-Forwarded-For", "X-Real-IP", "Forwarded", "X-Forwarded-Proto", "X-Forwarded-Host" };
+
+    /// <summary>
+    /// Fail-closed fuer Reverse-Proxys: Traegt die Anfrage Weiterleitungs-Header, kommt aber
+    /// NICHT von einem hinterlegten Proxy, steht hinter der Verbindungsadresse ein unbekannter
+    /// Proxy (oder jemand faelscht Header). Die Verbindungsadresse ist dann die des Proxys -
+    /// meist 127.0.0.1/172.x und damit "Feuerwehrnetz". Solche Anfragen gelten als extern.
+    /// </summary>
+    public bool HasUntrustedForwarding(HttpContext ctx)
+    {
+        if (IsInternalCall(ctx)) return false;
+        if (!ForwardingHeaders.Any(h => ctx.Request.Headers.ContainsKey(h))) return false;
+        return !IsFromTrustedProxy(ctx);
     }
 
     /// <summary>
@@ -62,8 +82,7 @@ public sealed class NetworkAccessService
     /// </summary>
     public string GetEffectiveHost(HttpContext ctx)
     {
-        var internalHeader = ctx.Request.Headers["X-Fw-Internal"].ToString();
-        if (!string.IsNullOrEmpty(internalHeader) && internalHeader == _secret.Value)
+        if (IsInternalCall(ctx))
         {
             var forwarded = ctx.Request.Headers["X-Fw-Host"].ToString();
             if (!string.IsNullOrWhiteSpace(forwarded)) return forwarded;
@@ -109,6 +128,11 @@ public sealed class NetworkAccessService
             if (forwardedIp != null) return forwardedIp;
         }
 
+        // Unbekannter Proxy davor: die Verbindungsadresse ist nicht die des Nutzers. Keine
+        // Adresse liefern - damit greifen weder Whitelist noch Feuerwehrnetz (fail-closed),
+        // und Self-Calls reichen keine falsche Nutzer-IP weiter.
+        if (HasUntrustedForwarding(ctx)) return null;
+
         var remote = Normalize(ctx.Connection.RemoteIpAddress);
         if (remote == null) return null;
 
@@ -136,6 +160,9 @@ public sealed class NetworkAccessService
     {
         // Geraetekonten gelten als Feuerwehrnetz - egal von welcher Adresse (ELW/KdoW per LTE).
         if (GetDevice(ctx) != null) return true;
+        // Self-Call ohne durchgereichte Nutzer-IP: Absender waere der Server selbst (Loopback).
+        if (IsInternalCall(ctx) && string.IsNullOrWhiteSpace(ctx.Request.Headers["X-Fw-Client-Ip"].ToString()))
+            return false;
         var ip = GetClientIp(ctx);
         if (ip == null) return false;
         var networks = ParseList(_settings.GetSetting(SettingKeys.SecurityTrustedNetworks));
@@ -164,6 +191,15 @@ public sealed class NetworkAccessService
         var whitelist = ParseList(_settings.GetSetting(SettingKeys.SecurityLoginWhitelist));
         return whitelist.Count > 0 && IsInAny(ip, whitelist);
     }
+
+    /// <summary>
+    /// Darf dieser Request Mitglieder per Namen suchen (Name + Mitgliedsnummer als Treffer)?
+    /// Angemeldete, Geraete und Besucher aus dem Feuerwehrnetz/der Whitelist ja. Anonyme von
+    /// aussen nicht - sonst liesse sich die komplette Mitgliederliste abfragen. Sie tragen
+    /// sich mit Mitgliedsnummer oder Dienstausweis-QR ein.
+    /// </summary>
+    public bool MayLookupMembersByName(HttpContext ctx) =>
+        (ctx.User.Identity?.IsAuthenticated ?? false) || IsTrustedNetwork(ctx) || IsLoginExemptIp(ctx);
 
     /// <summary>True, wenn dieser Request erst nach einer Anmeldung weiter darf.</summary>
     public bool IsLoginRequired(HttpContext ctx)

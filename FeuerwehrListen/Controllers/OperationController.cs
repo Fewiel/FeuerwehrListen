@@ -70,6 +70,8 @@ public class OperationController : ControllerBase
     {
         if (string.IsNullOrWhiteSpace(request.Keyword))
             return BadRequest(new ApiError { Error = "Keyword is required" });
+        if (!string.IsNullOrEmpty(request.OperationNumber) && !Services.NextcloudService.IsValidOperationNumber(request.OperationNumber))
+            return BadRequest(new ApiError { Error = "OperationNumber must not contain slashes or control characters (max. 50 chars)" });
 
         var keywordName = request.Keyword.Trim();
         var existingKeyword = await _keywordRepo.GetByNameAsync(keywordName);
@@ -226,7 +228,8 @@ public class OperationController : ControllerBase
         if (list.Status != ListStatus.Open)
             return BadRequest(new ApiError { Error = "Cannot delete entry from closed list" });
 
-        await _entryRepo.DeleteAsync(entryId);
+        if (await _entryRepo.DeleteFromListAsync(listId, entryId) == 0)
+            return NotFound(new ApiError { Error = "Entry not found in this list" });
 
         return Ok(new ApiResponse<string>
         {

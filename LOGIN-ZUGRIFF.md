@@ -136,6 +136,34 @@ freigegebenen Bereiche und niemals:
   ändern, Serien, Anwesenheitslisten aus Terminen anlegen (`NetworkAccessService.IsMemberForbiddenPath`),
 * „Listen & Daten“, Verwaltung, SSO-Login in Fremdsysteme.
 
+## Sicherheits-Härtung (3.14.0)
+
+* **Reverse-Proxy:** Kommen Weiterleitungs-Header (`X-Forwarded-For`, `X-Real-IP`, `Forwarded`,
+  `X-Forwarded-Proto/-Host`) von einer Adresse, die **nicht** unter „Adressen des Reverse-Proxys“
+  steht, gilt die Anfrage als extern: keine Whitelist, kein Feuerwehrnetz. Die Diagnose „Zugriff
+  prüfen“ zeigt das an. Proxy eintragen, sonst sind Kiosk-Geräte hinter dem Proxy ausgesperrt.
+  Von einem hinterlegten Proxy mit `X-Forwarded-Proto: https` gilt die Anfrage als HTTPS
+  (Cookies mit `Secure`).
+* **Mitgliedersuche:** Anonyme Besucher von außen (nicht angemeldet, kein Gerät, nicht im
+  Feuerwehrnetz/auf der Whitelist) bekommen keine Namenssuche mehr; sie tragen sich mit
+  Mitgliedsnummer oder Dienstausweis-QR ein.
+* **Abgeschlossene Listen:** bleiben 48 Stunden nach dem Abschluss wie offene Listen erreichbar
+  (Bericht am Kiosk nachtragen). Danach und archiviert nur Verwaltungskonten mit Vollzugang.
+  Nachtragen in abgeschlossene Listen nur Admin/Benutzer.
+* **Sitzungen:** Passwortwechsel, Rollen- oder Listen-Zugriffsänderung und Ändern der
+  Benutzer-Mitglied-Verknüpfung beenden bestehende Anmeldungen sofort (Sicherheitsstempel im
+  Cookie). Nach dem Update müssen sich alle Benutzer und Mitglieder einmal neu anmelden;
+  Gerätekonten sind nicht betroffen.
+* **Passwörter:** Benutzer/Geräte wie Mitglieder mit PBKDF2, mindestens 10 Zeichen; Altbestand wird
+  beim nächsten Login umgestellt. QR-Anmeldecodes, Admin-PINs und API-Keys werden nur gehasht
+  gespeichert (beim Bearbeiten: leer = unverändert). Ein Konto mit dem Standardpasswort `admin`
+  bekommt beim Start ein Zufallspasswort, das einmal im Container-Log steht (`docker logs feuerwehr-listen`).
+* **Login-Bremse:** QR-Login, API-Key und SSO-Secret zählen nur je IP (vorher: ein gemeinsamer
+  Zähler, zehn Fehlversuche sperrten den Weg für alle). Von der Whitelist greift nur die IP-Sperre.
+* **Externe API:** ohne Key nur noch für angemeldete Admins; `/token` nur für Admins.
+* **Verwaltung:** Führungskreis-Stufe und Bereiche eines Mitglieds setzen nur Admins.
+  Einstellungen geben Passwörter nur als Platzhalter zurück, den privaten Push-Schlüssel gar nicht.
+
 ## Sicherheitsprüfung (QA, 07.11.2026)
 
 `qa.py`/`qa2.py` (siehe Testumgebung) prüfen 88 Fälle: anonym von außen (Seiten → Login,

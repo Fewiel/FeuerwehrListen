@@ -33,7 +33,9 @@ public class UserRepository
     public async Task<User?> GetByQrAuthCodeAsync(string code)
     {
         if (string.IsNullOrWhiteSpace(code)) return null;
-        return await _db.Users.FirstOrDefaultAsync(x => x.QrAuthCode == code);
+        // Gespeichert ist nur der Hash des Codes.
+        var hash = FeuerwehrListen.Services.SecretCodes.HashQr(code);
+        return await _db.Users.FirstOrDefaultAsync(x => x.QrAuthCode == hash);
     }
 
     public async Task<int> CreateAsync(User user)

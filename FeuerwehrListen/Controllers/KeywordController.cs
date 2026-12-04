@@ -72,6 +72,7 @@ public class KeywordController : ControllerBase
     [HttpGet("search")]
     public async Task<ActionResult<ApiResponse<List<Keyword>>>> Search([FromQuery] string q, [FromQuery] int limit = 10)
     {
+        limit = Math.Clamp(limit, 1, 100);
         if (string.IsNullOrWhiteSpace(q))
             return BadRequest(new ApiError { Error = "Search query cannot be empty" });
 

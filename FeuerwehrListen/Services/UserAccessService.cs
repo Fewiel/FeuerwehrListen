@@ -53,6 +53,13 @@ public sealed class UserAccessService
     public sealed record AccessInfo(bool IsAdmin, bool HasListAccess, HashSet<string>? Modules,
         bool IsMember = false, int? MemberId = null, int LeadershipCircle = 0, bool IsStaff = false)
     {
+        /// <summary>Aktuelle Rollen des Kontos (wie beim Anmelden vergeben).</summary>
+        public string[] Roles { get; init; } = Array.Empty<string>();
+
+        /// <summary>Sicherheitsstempel: aendert sich mit Passwort, Rolle, Listen-Zugriff und
+        /// Benutzer-Verknuepfung. Steht im Cookie; weicht er ab, ist die Sitzung ungueltig.</summary>
+        public string Stamp { get; init; } = "";
+
         /// <summary>Vollzugang: Admin oder Modulrecht "*" (Mitglieder nie).</summary>
         public bool IsFull => IsAdmin || (!IsMember && Modules == null);
 
@@ -90,13 +97,27 @@ public sealed class UserAccessService
                     IsAdmin = linked.Role == UserRole.Admin, Modules = mods, IsStaff = true
                 };
             }
+            if (info != null)
+            {
+                var linkedRole = linked is { Role: UserRole.User or UserRole.Admin } ? linked.Role.ToString() : null;
+                info = info with
+                {
+                    Roles = linkedRole == null ? new[] { "Member" } : new[] { "Member", linkedRole },
+                    Stamp = ComputeStamp(m!.PasswordHash, "Member", linkedRole, linked?.Id.ToString(), linked?.PasswordHash)
+                };
+            }
         }
         else
         {
             var users = scope.ServiceProvider.GetRequiredService<UserRepository>();
             var user = await users.GetByUsernameAsync(username);
-            info = user == null ? null : new AccessInfo(user.Role == UserRole.Admin, user.HasListAccess, ParseModules(user.ModuleAccess),
-                LeadershipCircle: user.Role == UserRole.Admin ? LeadershipCircles.Small : LeadershipCircles.None);
+            // Geraetekonten melden sich nie per Benutzer-Cookie an (eigene Geraete-Sitzung).
+            info = user == null || user.Role == UserRole.Device ? null : new AccessInfo(user.Role == UserRole.Admin, user.HasListAccess, ParseModules(user.ModuleAccess),
+                LeadershipCircle: user.Role == UserRole.Admin ? LeadershipCircles.Small : LeadershipCircles.None)
+            {
+                Roles = new[] { user.Role.ToString() },
+                Stamp = ComputeStamp(user.PasswordHash, user.Role.ToString(), user.HasListAccess ? "list" : "nolist")
+            };
         }
         _cache.Set(key, info, CacheTtl);
         return info;
@@ -147,4 +168,13 @@ public sealed class UserAccessService
     }
 
     private static string CacheKey(string username) => "user-access:" + username;
+
+    /// <summary>Claim-Name des Sicherheitsstempels im Auth-Cookie.</summary>
+    public const string StampClaim = "fw_stamp";
+
+    private static string ComputeStamp(params string?[] parts)
+    {
+        var raw = string.Join("\u001f", parts.Select(p => p ?? ""));
+        return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(raw)))[..32];
+    }
 }

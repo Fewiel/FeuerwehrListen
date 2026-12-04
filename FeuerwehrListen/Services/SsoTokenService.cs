@@ -14,7 +14,8 @@ namespace FeuerwehrListen.Services;
 /// </summary>
 public sealed class SsoTokenService
 {
-    public sealed record CodeData(int UserId, string ClientId, string RedirectUri, string[] GrantedKeys);
+    /// <param name="CodeChallenge">PKCE (S256), optional - gesetzt, wenn der Client es nutzt.</param>
+    public sealed record CodeData(int UserId, string ClientId, string RedirectUri, string[] GrantedKeys, string? CodeChallenge = null);
     public sealed record TokenData(int UserId, string ClientId, string[] GrantedKeys);
 
     private sealed record CodeEntry(CodeData Data, DateTime ExpiresUtc);
@@ -27,10 +28,10 @@ public sealed class SsoTokenService
     public static readonly TimeSpan TokenLifetime = TimeSpan.FromMinutes(10);
 
     /// <summary>Erzeugt einen einmaligen Auth-Code (60s gueltig).</summary>
-    public string CreateAuthCode(int userId, string clientId, string redirectUri, string[] grantedKeys)
+    public string CreateAuthCode(int userId, string clientId, string redirectUri, string[] grantedKeys, string? codeChallenge = null)
     {
         var code = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
-        _codes[code] = new CodeEntry(new CodeData(userId, clientId, redirectUri, grantedKeys),
+        _codes[code] = new CodeEntry(new CodeData(userId, clientId, redirectUri, grantedKeys, codeChallenge),
             DateTime.UtcNow.Add(CodeLifetime));
         return code;
     }

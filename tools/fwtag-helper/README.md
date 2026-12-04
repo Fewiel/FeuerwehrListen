@@ -27,10 +27,18 @@ Anderen Port nutzen: `fwtag-helper.exe 47900` (dann in der App die URL anpassen)
 
 ## Eigene SCAD-Vorlage / eigener OpenSCAD-Pfad
 
-In der Web-App (Tag-Dialog → „Einstellungen") lassen sich pro Browser speichern:
-- **OpenSCAD-Pfad** (falls nicht automatisch gefunden), z. B. `C:\Program Files\OpenSCAD\openscad.com`
-- **SCAD-Datei** (eigene `feuerwehr_tag.scad`), z. B. aus dem FeuerwehrTag-Repo.
-  Ohne Angabe wird die mitgelieferte Vorlage neben der `.exe` genutzt.
+Beide Pfade werden **beim Start des Helfers** angegeben, nicht mehr im Browser:
+
+```
+fwtag-helper.exe --openscad "D:\Tools\OpenSCAD\openscad.com" --scad "C:\...\feuerwehr_tag.scad"
+```
+
+Alternativ über die Umgebungsvariablen `FWTAG_OPENSCAD` und `FWTAG_SCAD`. Ohne Angabe wird
+OpenSCAD automatisch gesucht und die mitgelieferte Vorlage neben der `.exe` genutzt.
+
+Hintergrund: Der Helfer ist für jede Webseite unter `localhost` erreichbar. Wären die Pfade per
+Web-Anfrage einstellbar, könnte jede Seite, die man bei laufendem Helfer öffnet, darüber ein
+beliebiges Programm starten.
 
 ## Bauen (für Verteiler / Phillip)
 

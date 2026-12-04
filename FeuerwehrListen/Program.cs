@@ -74,7 +74,11 @@ builder.Services.AddAuthentication("FwCookie")
         options.Events.OnValidatePrincipal = async ctx =>
         {
             var access = ctx.HttpContext.RequestServices.GetRequiredService<FeuerwehrListen.Services.UserAccessService>();
-            if (await access.GetAsync(ctx.Principal?.Identity?.Name) == null)
+            var info = await access.GetAsync(ctx.Principal?.Identity?.Name);
+            // Sicherheitsstempel: Passwort-, Rollen-, Listen-Zugriffs- oder Verknuepfungs-
+            // aenderung beendet bestehende Sitzungen sofort (sonst bliebe ein herabgestufter
+            // Admin bis zu 30 Tage Admin, ein gestohlenes Cookie ueberlebte den Passwortwechsel).
+            if (info == null || ctx.Principal?.FindFirst(FeuerwehrListen.Services.UserAccessService.StampClaim)?.Value != info.Stamp)
             {
                 ctx.RejectPrincipal();
                 await ctx.HttpContext.SignOutAsync("FwCookie");
@@ -234,77 +238,50 @@ builder.Services.AddSingleton<FeuerwehrListen.Services.DeviceSessionService>();
 builder.Services.AddScoped<DeviceSessionRepository>();
 builder.Services.AddSingleton<FeuerwehrListen.Services.NetworkAccessService>();
 builder.Services.AddSingleton<FeuerwehrListen.Services.InternalAuthSecret>();
+builder.Services.AddSingleton<FeuerwehrListen.Services.SelfCallTarget>();
 builder.Services.AddScoped<HttpClient>(sp =>
 {
     var accessor = sp.GetRequiredService<IHttpContextAccessor>();
-    var baseProvider = sp.GetRequiredService<FeuerwehrListen.Services.AppBaseUrlProvider>();
     var authState = sp.GetRequiredService<AuthenticationStateProvider>();
     var secret = sp.GetRequiredService<FeuerwehrListen.Services.InternalAuthSecret>();
+    var target = sp.GetRequiredService<FeuerwehrListen.Services.SelfCallTarget>();
     var ctx = accessor.HttpContext;
-    // BaseAddress bestimmen. Reihenfolge ist wichtig:
-    // 1. HttpContext (Prerender und normale Requests) - der echte Host des Nutzers.
-    // 2. NavigationManager: im Blazor-Server-Circuit gibt es keinen HttpContext, wohl
-    //    aber die tatsaechlich aufgerufene Adresse des Nutzers.
-    // 3. Erst zuletzt der prozessweite Provider.
-    //
-    // Punkt 2 ist nicht bloss Kosmetik: der Provider haelt den Host des ALLERERSTEN
-    // Requests nach dem Start. Ohne ihn trugen alle Self-Calls im Server-Modus
-    // (Alt-Geraete) diesen fremden Host - und damit griff dessen Host-Profil fuer
-    // jeden Server-Modus-Nutzer, unabhaengig davon, welche Adresse er aufgerufen hat.
-    string? baseUrl = null;
-    if (ctx != null)
-    {
-        baseUrl = $"{ctx.Request.Scheme}://{ctx.Request.Host}";
-    }
-    else
+
+    // Ziel der Self-Calls ist IMMER die feste interne Adresse (App.InternalBaseUrl bzw. die
+    // eigene Kestrel-Adresse ueber Loopback) - NIE der Host-Header des Besuchers. Sonst
+    // ginge der Self-Call samt internem Geheimnis an einen beliebigen fremden Host.
+    var selfBase = target.Get();
+
+    // Echten Nutzer-Host merken. Er wandert als X-Fw-Host mit dem Self-Call mit, damit
+    // Host-Profile auch im Server-Modus fuer den richtigen Host ausgewertet werden.
+    string? originHost = ctx?.Request.Host.Value;
+    if (string.IsNullOrEmpty(originHost))
     {
         try
         {
             var nav = sp.GetService<Microsoft.AspNetCore.Components.NavigationManager>();
-            if (nav != null && !string.IsNullOrEmpty(nav.BaseUri)) baseUrl = nav.BaseUri.TrimEnd('/');
+            if (nav != null && Uri.TryCreate(nav.BaseUri, UriKind.Absolute, out var ouri))
+                originHost = ouri.IsDefaultPort ? ouri.Host : $"{ouri.Host}:{ouri.Port}";
         }
         catch { /* ausserhalb eines Circuits nicht verfuegbar */ }
     }
-    if (string.IsNullOrEmpty(baseUrl)) baseUrl = baseProvider.BaseUrl;
 
-    // Echten Nutzer-Host merken. Er wandert als X-Fw-Host mit dem Self-Call mit, damit
-    // Host-Profile auch im Server-Modus fuer den richtigen Host ausgewertet werden -
-    // unabhaengig davon, welche Zieladresse der Self-Call technisch verwendet.
-    string? originHost = ctx?.Request.Host.Value;
-    if (string.IsNullOrEmpty(originHost) && !string.IsNullOrEmpty(baseUrl)
-        && Uri.TryCreate(baseUrl, UriKind.Absolute, out var ouri))
-        originHost = ouri.IsDefaultPort ? ouri.Host : $"{ouri.Host}:{ouri.Port}";
-
-    // Ist eine interne Adresse hinterlegt, laufen Self-Calls DARUEBER statt ueber die
-    // oeffentliche Adresse. Wichtig hinter einem Reverse-Proxy mit Passwortschutz:
-    // sonst ruft der Server sich selbst von aussen auf und scheitert an dessen Anmeldung.
-    // Der echte Nutzer-Host bleibt in originHost erhalten.
-    var internalBase = sp.GetRequiredService<SettingsService>().GetSetting(SettingKeys.AppInternalBaseUrl);
-    if (!string.IsNullOrWhiteSpace(internalBase)) baseUrl = internalBase.Trim().TrimEnd('/');
-    // Eigenen Host fuer die Zertifikatspruefung merken (s. u.).
-    string? ownHost = null;
-    if (!string.IsNullOrEmpty(baseUrl) && Uri.TryCreate(baseUrl, UriKind.Absolute, out var buri)) ownHost = buri.Host;
     // Echte Nutzer-IP fuer Login-Whitelist und Netz-Schranke: Self-Calls kommen technisch vom
     // Server selbst, die IP des Nutzers geht daher als X-Fw-Client-Ip mit.
     string? clientIp = ctx != null ? sp.GetRequiredService<FeuerwehrListen.Services.NetworkAccessService>().GetClientIp(ctx)?.ToString() : null;
-    var handler = new FeuerwehrListen.Services.SelfCookieHandler(accessor, authState, secret, baseProvider, originHost, baseUrl, clientIp,
+    var handler = new FeuerwehrListen.Services.SelfCookieHandler(accessor, authState, secret, target, originHost, clientIp,
         sp.GetService<FeuerwehrListen.Services.CircuitClientInfo>())
     {
         InnerHandler = new HttpClientHandler
         {
-            // Selbstsignierte/beliebige Zertifikate NUR fuer den eigenen Host akzeptieren
-            // (Self-Calls). Fremd-Hosts (z. B. der 3D-Tag-Helfer) werden regulaer geprueft.
+            // Selbstsignierte Zertifikate NUR fuer die feste Self-Call-Adresse akzeptieren.
+            // Fremd-Hosts (z. B. der 3D-Tag-Helfer) werden regulaer geprueft.
             ServerCertificateCustomValidationCallback = (message, cert, chain, errors) =>
-            {
-                var targetHost = message.RequestUri?.Host;
-                if (ownHost != null && string.Equals(targetHost, ownHost, StringComparison.OrdinalIgnoreCase))
-                    return true;
-                return errors == System.Net.Security.SslPolicyErrors.None;
-            }
+                target.IsSelf(message.RequestUri) || errors == System.Net.Security.SslPolicyErrors.None
         }
     };
     var client = new HttpClient(handler);
-    if (!string.IsNullOrEmpty(baseUrl)) client.BaseAddress = new Uri(baseUrl.TrimEnd('/') + "/");
+    if (selfBase != null) client.BaseAddress = selfBase;
     return client;
 });
 builder.Services.AddScoped<NextcloudService>();
@@ -332,6 +309,61 @@ using (var scope = app.Services.CreateScope())
 var settingsService = app.Services.GetRequiredService<SettingsService>();
 await settingsService.InitializeAsync();
 
+// Sicherheits-Nacharbeiten beim Start (idempotent):
+// 1. Konten mit dem ausgelieferten Standardpasswort "admin" bekommen ein Zufallspasswort,
+//    das EINMAL ins Log geschrieben wird (docker logs). Sonst ist jede Neuinstallation offen.
+// 2. QR-Anmeldecodes und Admin-PINs nicht mehr im Klartext speichern.
+using (var scope = app.Services.CreateScope())
+{
+    var users = scope.ServiceProvider.GetRequiredService<UserRepository>();
+    foreach (var u in await users.GetAllAsync())
+    {
+        var changed = false;
+        if (!u.PasswordHash.StartsWith("pbkdf2$", StringComparison.Ordinal)
+            && FeuerwehrListen.Services.AuthenticationService.VerifyPassword(u.PasswordHash, "admin"))
+        {
+            var pw = FeuerwehrListen.Services.PasswordHasher.Generate();
+            u.PasswordHash = FeuerwehrListen.Services.PasswordHasher.Hash(pw);
+            changed = true;
+            Console.WriteLine("============================================================");
+            Console.WriteLine($" SICHERHEIT: Konto '{u.Username}' hatte das Standardpasswort.");
+            Console.WriteLine($" Neues Passwort: {pw}");
+            Console.WriteLine(" Bitte anmelden und unter \"Passwort aendern\" ersetzen.");
+            Console.WriteLine("============================================================");
+        }
+        if (!string.IsNullOrEmpty(u.QrAuthCode) && !FeuerwehrListen.Services.SecretCodes.IsHashed(u.QrAuthCode))
+        {
+            u.QrAuthCode = FeuerwehrListen.Services.SecretCodes.HashQr(u.QrAuthCode);
+            changed = true;
+        }
+        if (!string.IsNullOrEmpty(u.AdminPin) && !u.AdminPin.StartsWith("pbkdf2$", StringComparison.Ordinal))
+        {
+            u.AdminPin = FeuerwehrListen.Services.PasswordHasher.Hash(u.AdminPin.Trim());
+            changed = true;
+        }
+        if (changed) await users.UpdateAsync(u);
+    }
+
+    // API-Keys: Bestand auf Hash umstellen (Klartext-Key nur noch als kurzer Anfang).
+    var apiKeys = scope.ServiceProvider.GetRequiredService<ApiKeyRepository>();
+    foreach (var k in await apiKeys.GetAllAsync())
+    {
+        if (FeuerwehrListen.Services.SecretCodes.IsHashed(k.Key)) continue;
+        k.KeyPrefix = k.Key.Length > 8 ? k.Key[..8] : k.Key;
+        k.Key = FeuerwehrListen.Services.SecretCodes.Hash(k.Key);
+        await apiKeys.UpdateAsync(k);
+    }
+}
+
+// Data-Protection-Schluessel (signieren die Auth-Cookies) nur fuer den Prozess lesbar.
+try
+{
+    var keyDir = Path.Combine(app.Services.GetRequiredService<FeuerwehrListen.Services.DataPathService>().Root, "keys");
+    if (Directory.Exists(keyDir) && !OperatingSystem.IsWindows())
+        File.SetUnixFileMode(keyDir, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+}
+catch { /* nicht kritisch */ }
+
 if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Error", createScopeForErrors: true);
@@ -351,17 +383,27 @@ if (!app.Environment.IsDevelopment())
 {
     app.UseHttpsRedirection();
 }
-// Basis-URL (scheme://host) fuer server-seitige Self-Calls waehrend eines Blazor-Server-
-// Circuits (dort gibt es keinen HttpContext). Bevorzugt einen konfigurierten Wert
-// (AppSettings:BaseUrl) - schuetzt vor Host-Header-Poisoning; nur als Fallback der Host-Header.
-var configuredBaseUrl = app.Configuration["AppSettings:BaseUrl"];
+// Hinter einem TLS-Reverse-Proxy sieht die App nur http. Kommt die Anfrage von einem
+// hinterlegten Proxy (Security.TrustedProxies) mit X-Forwarded-Proto: https, gilt sie als
+// HTTPS - dann bekommen Auth- und Geraete-Cookies das Secure-Flag.
 app.Use(async (ctx, next) =>
 {
-    var p = ctx.RequestServices.GetRequiredService<FeuerwehrListen.Services.AppBaseUrlProvider>();
-    if (string.IsNullOrEmpty(p.BaseUrl))
-        p.BaseUrl = !string.IsNullOrWhiteSpace(configuredBaseUrl)
-            ? configuredBaseUrl.TrimEnd('/')
-            : $"{ctx.Request.Scheme}://{ctx.Request.Host}";
+    if (!ctx.Request.IsHttps
+        && string.Equals(ctx.Request.Headers["X-Forwarded-Proto"].ToString().Split(',')[0].Trim(), "https", StringComparison.OrdinalIgnoreCase)
+        && ctx.RequestServices.GetRequiredService<FeuerwehrListen.Services.NetworkAccessService>().IsFromTrustedProxy(ctx))
+        ctx.Request.Scheme = "https";
+    await next();
+});
+
+// Sicherheits-Header fuer alle Antworten. Bewusst ohne script-src: die App braucht
+// Inline-Skripte und WebAssembly; die Regeln hier verhindern Einbetten, MIME-Raten und Plugins.
+app.Use(async (ctx, next) =>
+{
+    var h = ctx.Response.Headers;
+    h["X-Content-Type-Options"] = "nosniff";
+    h["X-Frame-Options"] = "SAMEORIGIN";
+    h["Referrer-Policy"] = "same-origin";
+    h["Content-Security-Policy"] = "frame-ancestors 'self'; object-src 'none'; base-uri 'self'";
     await next();
 });
 
@@ -408,6 +450,9 @@ app.Use(async (ctx, next) =>
         // Bei den Icon-Pfaden zaehlt der echte Dateityp (Logo kann ein JPG sein), nicht die Endung der URL.
         new Microsoft.AspNetCore.StaticFiles.FileExtensionContentTypeProvider().TryGetContentType(file, out var ct);
         ctx.Response.Headers.CacheControl = "no-cache";
+        // SVG kann Skript enthalten: direkt aufgerufen nur in einer Sandbox ausfuehren.
+        // (Als <img> eingebunden laeuft in SVG ohnehin kein Skript.)
+        ctx.Response.Headers["Content-Security-Policy"] = "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:";
         await Results.File(file, ct ?? "application/octet-stream", lastModified: File.GetLastWriteTimeUtc(file), enableRangeProcessing: false).ExecuteAsync(ctx);
         return;
     }
@@ -424,26 +469,34 @@ app.UseAuthentication();
 app.Use(async (ctx, next) =>
 {
     if (!(ctx.User.Identity?.IsAuthenticated ?? false)
-        && ctx.Request.Headers.TryGetValue("X-Fw-Internal", out var sec)
-        && System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(
-                System.Text.Encoding.UTF8.GetBytes(sec.ToString()),
-                System.Text.Encoding.UTF8.GetBytes(ctx.RequestServices.GetRequiredService<FeuerwehrListen.Services.InternalAuthSecret>().Value)))
+        && ctx.RequestServices.GetRequiredService<FeuerwehrListen.Services.InternalAuthSecret>().IsInternalRequest(ctx))
     {
         // NUR mit Benutzernamen eine Identity bauen. Ein ClaimsIdentity mit gesetztem
         // authenticationType gilt sonst auch ohne Namen als angemeldet - und weil das
         // interne Kennzeichen bei JEDEM Self-Call mitgeht (auch fuer Gaeste), waeren
         // damit Netz-Schranke und Host-Profile ausgehebelt.
         var internalUser = ctx.Request.Headers["X-Fw-User"].ToString();
-        if (!string.IsNullOrWhiteSpace(internalUser))
+        // Rollen NICHT aus dem Header uebernehmen, sondern aus dem aktuellen Konto ableiten:
+        // ein Circuit lebt Stunden, eine Herabstufung muss trotzdem sofort greifen.
+        var info = string.IsNullOrWhiteSpace(internalUser) ? null
+            : await ctx.RequestServices.GetRequiredService<FeuerwehrListen.Services.UserAccessService>().GetAsync(internalUser);
+        if (info != null)
         {
             var claims = new List<System.Security.Claims.Claim>
             {
                 new(System.Security.Claims.ClaimTypes.Name, internalUser)
             };
-            foreach (var r in ctx.Request.Headers["X-Fw-Role"].ToString().Split(',', StringSplitOptions.RemoveEmptyEntries))
-                claims.Add(new System.Security.Claims.Claim(System.Security.Claims.ClaimTypes.Role, r.Trim()));
+            foreach (var r in info.Roles)
+                claims.Add(new System.Security.Claims.Claim(System.Security.Claims.ClaimTypes.Role, r));
             ctx.User = new System.Security.Claims.ClaimsPrincipal(new System.Security.Claims.ClaimsIdentity(claims, "FwInternal"));
         }
+    }
+    else if (ctx.User.Identity?.IsAuthenticated ?? false)
+    {
+        // Oeffentliche Basis-URL als Rueckfall fuer absolute Links - nur von angemeldeten
+        // Benutzern uebernehmen (ein Anonymer koennte sonst den Host-Header faelschen).
+        var p = ctx.RequestServices.GetRequiredService<FeuerwehrListen.Services.AppBaseUrlProvider>();
+        if (string.IsNullOrEmpty(p.BaseUrl)) p.BaseUrl = $"{ctx.Request.Scheme}://{ctx.Request.Host}";
     }
     await next();
 });
@@ -627,7 +680,9 @@ app.MapGet("/token", (HttpContext ctx, DownloadTokenService tokenSvc, string pat
         return Results.BadRequest("Ungueltiger Pfad");
     var token = tokenSvc.CreateToken(path);
     return Results.Text(token, "text/plain");
-}).RequireAuthorization();
+// Nur Admins: die Tokens oeffnen /api/export (Mitgliederliste, alle Einsatzberichte) ohne
+// Modul- oder Vollzugangspruefung. Die Oberflaeche nutzt die /client-api/export-Endpunkte.
+}).RequireAuthorization("Admin");
 
 // --- Client-API (Proof-of-Concept) ---------------------------------------------------
 // Zustandslose JSON-Endpoints fuer einen circuit-freien Client (kein SignalR).
@@ -814,7 +869,10 @@ app.MapPost("/client-api/auth/login", async (HttpContext http, UserRepository us
     var ip = access.GetClientIp(http)?.ToString();
 
     // Bremse gegen Durchprobieren: Konto oder IP gesperrt -> gar nicht erst pruefen.
-    if (throttle.LockedUntil(name, ip) is DateTime locked)
+    // Von der Login-Whitelist (Geraetehaus) zaehlt nur die IP-Sperre - sonst koennte jeder
+    // von aussen mit zehn Fehlversuchen das Admin-Konto fuer alle aussperren.
+    var lockedUntil = access.IsLoginExemptIp(http) ? throttle.LockedUntilIp(ip) : throttle.LockedUntil(name, ip);
+    if (lockedUntil is DateTime locked)
         return Results.Json(new { ok = false, error = "locked", until = locked }, statusCode: 429);
 
     async Task<IResult> Fail()
@@ -832,6 +890,13 @@ app.MapPost("/client-api/auth/login", async (HttpContext http, UserRepository us
     {
         if (!FeuerwehrListen.Services.AuthenticationService.VerifyPassword(user.PasswordHash, req.Password)) return await Fail();
         throttle.Success(name);
+        // Alte ungesalzene SHA-256-Hashes beim Login transparent auf PBKDF2 umstellen.
+        if (!user.PasswordHash.StartsWith("pbkdf2$", StringComparison.Ordinal))
+        {
+            user.PasswordHash = PasswordHasher.Hash(req.Password ?? "");
+            await users.UpdateAsync(user);
+            http.RequestServices.GetRequiredService<UserAccessService>().Invalidate(user.Username);
+        }
         // Geraetekonto: dauerhafte Geraete-Sitzung statt Benutzer-Anmeldung.
         if (user.Role == UserRole.Device)
             return Results.Json(new { ok = true, ticket = tickets.CreateDeviceTicket(user.Id), device = true });
@@ -872,12 +937,14 @@ app.MapPost("/client-api/auth/qr", async (HttpContext http, UserRepository users
     var ip = access.GetClientIp(http)?.ToString();
     var code = (req.Code ?? "").Trim();
     // Gleiche Bremse wie beim Passwort-Login: Codes und PINs lassen sich sonst durchprobieren.
-    if (throttle.LockedUntil("qr", ip) is DateTime locked)
+    // Nur je IP bremsen: ein fester Konto-Schluessel ("qr") wuerde nach zehn Fehlversuchen
+    // von irgendwem den QR-Login fuer ALLE sperren.
+    if (throttle.LockedUntilIp(ip) is DateTime locked)
         return Results.Json(new { status = "locked", until = locked }, statusCode: 429);
     var user = await users.GetByQrAuthCodeAsync(code);
     if (user == null || user.Role == UserRole.Device)
     {
-        var until = await throttle.FailAsync("qr", ip);
+        var until = await throttle.FailIpAsync(ip);
         return until is DateTime u ? Results.Json(new { status = "locked", until = u }, statusCode: 429) : Results.Json(new { status = "invalid" });
     }
     if (user.Role == UserRole.Admin && !string.IsNullOrWhiteSpace(user.AdminPin))
@@ -885,7 +952,7 @@ app.MapPost("/client-api/auth/qr", async (HttpContext http, UserRepository users
         if (throttle.LockedUntil(user.Username, ip) is DateTime pinLocked)
             return Results.Json(new { status = "locked", until = pinLocked }, statusCode: 429);
         if (string.IsNullOrWhiteSpace(req.Pin)) return Results.Json(new { status = "pin" });
-        if (user.AdminPin != req.Pin.Trim())
+        if (!FeuerwehrListen.Services.AuthenticationService.VerifyPassword(user.AdminPin, req.Pin.Trim()))
         {
             var until = await throttle.FailAsync(user.Username, ip);
             return until is DateTime u ? Results.Json(new { status = "locked", until = u }, statusCode: 429) : Results.Json(new { status = "badpin" });
@@ -903,7 +970,7 @@ app.MapGet("/client-api/auth/complete", async (HttpContext ctx, UserRepository u
 {
     // Nach dem Cookie-SignIn zurueck zur Ausgangsseite (returnUrl) - so bleibt der QR-Direktlogin
     // auf einer Detailseite dort, statt auf / zu springen. Nur lokale Pfade (Open-Redirect-Schutz).
-    var hasBack = !string.IsNullOrEmpty(returnUrl) && returnUrl.StartsWith("/") && !returnUrl.StartsWith("//");
+    var hasBack = IsLocalUrl(returnUrl);
     var back = hasBack ? returnUrl! : "/";
     if (!tickets.TryConsume(ticket, out var userId, out var kind)) return Results.Redirect("/login");
     if (kind == AuthTicketService.TicketKind.Device)
@@ -957,14 +1024,19 @@ app.MapPost("/client-api/auth/change-password", async (HttpContext ctx, UserRepo
         member.PasswordSetAt = DateTime.Now;
         await members.UpdateAsync(member);
         userAccess.Invalidate(principalName);
+        await SignInMember(ctx, member);
         return Results.Json(new { ok = true });
     }
     var user = await users.GetByUsernameAsync(ctx.User.Identity!.Name ?? "");
     if (user == null) return Results.Unauthorized();
     if (!FeuerwehrListen.Services.AuthenticationService.VerifyPassword(user.PasswordHash, req.OldPassword))
         return Results.Json(new { ok = false });
-    user.PasswordHash = FeuerwehrListen.Services.AuthenticationService.HashPassword(req.NewPassword ?? "");
+    if ((req.NewPassword ?? "").Length < PasswordHasher.MinLength)
+        return Results.Json(new { ok = false, error = "too_short" });
+    user.PasswordHash = PasswordHasher.Hash(req.NewPassword!);
     await users.UpdateAsync(user);
+    // Neuer Sicherheitsstempel: andere Sitzungen enden, diese hier wird neu ausgestellt.
+    await SignInUser(ctx, user);
     return Results.Json(new { ok = true });
 }).RequireAuthorization().DisableAntiforgery();
 
@@ -974,12 +1046,18 @@ app.MapPost("/client-api/auth/change-password", async (HttpContext ctx, UserRepo
 // eigentlichen Admin-Aktionen laufen weiter ueber die normalen RequireAuthorization-Endpoints,
 // d. h. QuickActions funktionieren nur, wenn der Nutzer ohnehin per Cookie angemeldet ist.
 // Sicherheit: Bestaetigt lediglich Zugehoerigkeit + Rolle, verleiht KEINE Rechte.
-app.MapGet("/client-api/auth/qr-identify", async (UserRepository users, string? code) =>
+app.MapGet("/client-api/auth/qr-identify", async (HttpContext http, UserRepository users, NetworkAccessService access,
+    SimpleRateLimiter limiter, string? code) =>
 {
+    // Gebremst wie die Ausweispruefung - sonst liessen sich Codes durchprobieren.
+    if (!limiter.Allow("qrid:" + access.GetClientIp(http), 30, TimeSpan.FromMinutes(1)))
+        return Results.Json(new { isUser = false }, statusCode: 429);
     var c = (code ?? "").Trim();
     if (c.Length == 0) return Results.Json(new { isUser = false });
     var user = await users.GetByQrAuthCodeAsync(c);
-    if (user == null) return Results.Json(new { isUser = false });
+    if (user == null || user.Role == UserRole.Device) return Results.Json(new { isUser = false });
+    // Benutzername/Rolle nur fuer Angemeldete (dort zeigt die Oberflaeche die Schnellaktionen).
+    if (http.User.Identity?.IsAuthenticated != true) return Results.Json(new { isUser = true });
     return Results.Json(new { isUser = true, username = user.Username, role = user.Role.ToString() });
 });
 
@@ -1018,7 +1096,8 @@ app.MapLeadership();
 //    vom Client benoetigten Keys und gibt bei Erfolg einen Einmal-Code an die redirect_uri zurueck.
 app.MapGet("/sso/authorize", async (HttpContext ctx, SsoClientRepository clients, UserRepository users,
     PermissionKeyRepository keys, SsoTokenService sso,
-    string? client_id, string? redirect_uri, string? response_type, string? state, string? scope) =>
+    string? client_id, string? redirect_uri, string? response_type, string? state, string? scope,
+    string? code_challenge, string? code_challenge_method) =>
 {
     var client = await clients.GetByClientIdAsync(client_id ?? "");
     if (client == null || !client.IsActive)
@@ -1031,8 +1110,11 @@ app.MapGet("/sso/authorize", async (HttpContext ctx, SsoClientRepository clients
         return Results.Text("Ungueltige redirect_uri.", "text/plain", null, 400);
 
     // Ab hier ist redirect_uri vertrauenswuerdig -> Fehler duerfen dorthin zurueckgegeben werden.
-    if (!string.IsNullOrEmpty(response_type) && response_type != "code")
+    if (response_type != "code")
         return Results.Redirect(AppendQuery(redirect_uri, ("error", "unsupported_response_type"), ("state", state)));
+    // PKCE (RFC 7636): optional, aber wenn, dann nur S256.
+    if (!string.IsNullOrEmpty(code_challenge) && code_challenge_method != "S256")
+        return Results.Redirect(AppendQuery(redirect_uri, ("error", "invalid_request"), ("state", state)));
 
     // Nicht angemeldet -> bestehenden Login nutzen und danach hierher zurueckkehren.
     if (ctx.User?.Identity?.IsAuthenticated != true)
@@ -1058,7 +1140,7 @@ app.MapGet("/sso/authorize", async (HttpContext ctx, SsoClientRepository clients
         ? requiredKeys.Intersect(userKeys, StringComparer.Ordinal).ToArray()
         : userKeys;
 
-    var code = sso.CreateAuthCode(user.Id, client.ClientId, redirect_uri, grantedKeys);
+    var code = sso.CreateAuthCode(user.Id, client.ClientId, redirect_uri, grantedKeys, string.IsNullOrEmpty(code_challenge) ? null : code_challenge);
     return Results.Redirect(AppendQuery(redirect_uri, ("code", code), ("state", state)));
 });
 
@@ -1067,7 +1149,7 @@ app.MapGet("/sso/authorize", async (HttpContext ctx, SsoClientRepository clients
 app.MapPost("/sso/token", async (HttpContext ctx, SsoClientRepository clients, SsoTokenService sso, LoginThrottle throttle, NetworkAccessService access) =>
 {
     var ssoIp = access.GetClientIp(ctx)?.ToString();
-    if (throttle.LockedUntil("sso", ssoIp) != null) return Results.Json(new { error = "invalid_client" }, statusCode: 429);
+    if (throttle.LockedUntilIp(ssoIp) != null) return Results.Json(new { error = "invalid_client" }, statusCode: 429);
     if (!ctx.Request.HasFormContentType) return Results.Json(new { error = "invalid_request" }, statusCode: 400);
     var form = await ctx.Request.ReadFormAsync();
     string? F(string k) => form[k].FirstOrDefault();
@@ -1079,7 +1161,7 @@ app.MapPost("/sso/token", async (HttpContext ctx, SsoClientRepository clients, S
     if (client == null || !client.IsActive ||
         !FeuerwehrListen.Services.AuthenticationService.VerifyPassword(client.ClientSecretHash, F("client_secret") ?? ""))
     {
-        await throttle.FailAsync("sso", ssoIp);
+        await throttle.FailIpAsync(ssoIp);
         return Results.Json(new { error = "invalid_client" }, statusCode: 401);
     }
 
@@ -1087,6 +1169,15 @@ app.MapPost("/sso/token", async (HttpContext ctx, SsoClientRepository clients, S
         || data.ClientId != client.ClientId
         || data.RedirectUri != (F("redirect_uri") ?? ""))
         return Results.Json(new { error = "invalid_grant" }, statusCode: 400);
+    if (data.CodeChallenge != null)
+    {
+        var verifier = F("code_verifier") ?? "";
+        var computed = Convert.ToBase64String(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.ASCII.GetBytes(verifier)))
+            .TrimEnd('=').Replace('+', '-').Replace('/', '_');
+        if (verifier.Length < 43 || !System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(
+                System.Text.Encoding.ASCII.GetBytes(computed), System.Text.Encoding.ASCII.GetBytes(data.CodeChallenge)))
+            return Results.Json(new { error = "invalid_grant" }, statusCode: 400);
+    }
 
     var token = sso.CreateAccessToken(data.UserId, client.ClientId, data.GrantedKeys);
     return Results.Json(new
@@ -1129,14 +1220,14 @@ app.MapGet("/sso/userinfo", async (HttpContext ctx, UserRepository users, SsoTok
 // Der externe /api/export-Weg (Token + Content-Disposition:attachment) bleibt unveraendert.
 // PDF-Downloads fuer Anwesenheit/Einsatz/Einsatzbericht bewusst OHNE Login (Kiosk-Wunsch).
 // Mitglieder-/Statistik-PDF bleiben Admin (personenbezogene Gesamtlisten).
-app.MapGet("/client-api/export/attendance/{id:int}/pdf", async (int id, PdfExportService pdf) =>
-    Results.File(await pdf.ExportAttendanceListAsync(id), "application/pdf"));
+app.MapGet("/client-api/export/attendance/{id:int}/pdf", async (int id, HttpContext http, AttendanceListRepository lists, PdfExportService pdf) =>
+    ListGate.Allowed(http, await lists.GetByIdAsync(id)) ? Results.File(await pdf.ExportAttendanceListAsync(id), "application/pdf") : Results.NotFound());
 
-app.MapGet("/client-api/export/operation/{id:int}/pdf", async (int id, PdfExportService pdf) =>
-    Results.File(await pdf.ExportOperationListAsync(id), "application/pdf"));
+app.MapGet("/client-api/export/operation/{id:int}/pdf", async (int id, HttpContext http, OperationListRepository lists, PdfExportService pdf) =>
+    ListGate.Allowed(http, await lists.GetByIdAsync(id)) ? Results.File(await pdf.ExportOperationListAsync(id), "application/pdf") : Results.NotFound());
 
-app.MapGet("/client-api/export/operation-report/{id:int}/pdf", async (int id, PdfExportService pdf) =>
-    Results.File(await pdf.ExportOperationReportAsync(id), "application/pdf"));
+app.MapGet("/client-api/export/operation-report/{id:int}/pdf", async (int id, HttpContext http, OperationListRepository lists, PdfExportService pdf) =>
+    ListGate.Allowed(http, await lists.GetByIdAsync(id)) ? Results.File(await pdf.ExportOperationReportAsync(id), "application/pdf") : Results.NotFound());
 
 app.MapGet("/client-api/export/members/pdf", async (PdfExportService pdf) =>
     Results.File(await pdf.ExportMemberListAsync(), "application/pdf"))
@@ -1259,6 +1350,10 @@ admin.MapGet("/access-check", (HttpContext http, NetworkAccessService access, Se
         proxyRecognised = remote != null && clientIp != null && !clientIp.Equals(remote),
         clientIp = clientIp?.ToString(),
         isTrustedNetwork = access.IsTrustedNetwork(http),
+        // Weiterleitungs-Header von einer Adresse, die nicht als Proxy hinterlegt ist ->
+        // Adresse des Nutzers unbekannt, Anfrage gilt als extern. Proxy unter
+        // "Adressen des Reverse-Proxys" eintragen.
+        untrustedProxyDetected = access.HasUntrustedForwarding(http),
         restrictExternal = (settings.GetSetting(SettingKeys.SecurityRestrictExternal) ?? "").Equals("true", StringComparison.OrdinalIgnoreCase),
         hostProfileFound = profile != null,
         hostProfileModules = profile?.OrderBy(x => x).ToArray() ?? Array.Empty<string>(),
@@ -1360,12 +1455,13 @@ admin.MapPut("/functions/{id:int}", async (int id, OperationFunctionRepository r
 admin.MapDelete("/functions/{id:int}", async (int id, OperationFunctionRepository repo) => { await repo.DeleteAsync(id); return Results.Ok(); });
 
 // --- API-Keys ---
+// Keys liegen nur gehasht vor - die Liste zeigt den Anfang, der volle Key nur einmal beim Anlegen.
 admin.MapGet("/apikeys", async (ApiKeyRepository repo) =>
-    Results.Json((await repo.GetAllAsync()).Select(k => new { id = k.Id, key = k.Key, description = k.Description, isActive = k.IsActive, createdAt = k.CreatedAt })));
+    Results.Json((await repo.GetAllAsync()).Select(k => new { id = k.Id, key = (k.KeyPrefix ?? "") + "…", description = k.Description, isActive = k.IsActive, createdAt = k.CreatedAt })));
 admin.MapPost("/apikeys", async (ApiKeyRepository repo, ApiKeyReq r) =>
 {
-    var key = Convert.ToBase64String(Guid.NewGuid().ToByteArray()).Replace("=", "").Replace("+", "").Replace("/", "") + Convert.ToBase64String(Guid.NewGuid().ToByteArray()).Replace("=", "").Replace("+", "").Replace("/", "");
-    var id = await repo.CreateAsync(new ApiKey { Key = key, Description = r.Description?.Trim() ?? "", IsActive = true, CreatedAt = DateTime.Now });
+    var key = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
+    var id = await repo.CreateAsync(new ApiKey { Key = SecretCodes.Hash(key), KeyPrefix = key[..8], Description = r.Description?.Trim() ?? "", IsActive = true, CreatedAt = DateTime.Now });
     return Results.Json(new { id, key });
 });
 admin.MapPost("/apikeys/{id:int}/toggle", async (int id, ApiKeyRepository repo) =>
@@ -1466,15 +1562,19 @@ admin.MapGet("/users", async (UserRepository repo, PermissionKeyRepository keys,
 });
 admin.MapPost("/users", async (UserRepository repo, PermissionKeyRepository keys, EmailSenderService email, UserReq r) =>
 {
+    if (string.IsNullOrWhiteSpace(r.Username)) return Results.BadRequest("Benutzername erforderlich.");
+    if ((r.Password ?? "").Length < PasswordHasher.MinLength)
+        return Results.BadRequest($"Das Passwort muss mindestens {PasswordHasher.MinLength} Zeichen haben.");
+    if (await repo.GetByUsernameAsync(r.Username.Trim()) != null) return Results.BadRequest("Benutzername ist schon vergeben.");
     var user = new User
     {
         Username = r.Username.Trim(),
         FirstName = r.FirstName?.Trim() ?? "", LastName = r.LastName?.Trim() ?? "",
         Email = r.Email?.Trim() ?? "",
         Role = Enum.TryParse<UserRole>(r.Role, out var role) ? role : UserRole.User,
-        PasswordHash = FeuerwehrListen.Services.AuthenticationService.HashPassword(r.Password ?? ""),
-        QrAuthCode = string.IsNullOrWhiteSpace(r.QrAuthCode) ? null : r.QrAuthCode.Trim(),
-        AdminPin = string.IsNullOrWhiteSpace(r.AdminPin) ? null : r.AdminPin.Trim(),
+        PasswordHash = PasswordHasher.Hash(r.Password!),
+        QrAuthCode = string.IsNullOrWhiteSpace(r.QrAuthCode) ? null : SecretCodes.HashQr(r.QrAuthCode),
+        AdminPin = string.IsNullOrWhiteSpace(r.AdminPin) ? null : PasswordHasher.Hash(r.AdminPin.Trim()),
         HasListAccess = r.HasListAccess,
         // Neue Benutzer: Vollzugang oder gezielt ausgewaehlte Module.
         ModuleAccess = UserAccessService.SerializeModules(r.FullAccess, r.Modules),
@@ -1516,14 +1616,22 @@ admin.MapPost("/users", async (UserRepository repo, PermissionKeyRepository keys
 admin.MapPut("/users/{id:int}", async (int id, UserRepository repo, PermissionKeyRepository keys, UserAccessService userAccess, DeviceSessionService devices, MemberRepository members, UserReq r) =>
 {
     var u = await repo.GetByIdAsync(id); if (u == null) return Results.NotFound();
+    if (string.IsNullOrWhiteSpace(r.Username)) return Results.BadRequest("Benutzername erforderlich.");
+    if (!string.IsNullOrEmpty(r.Password) && r.Password.Length < PasswordHasher.MinLength)
+        return Results.BadRequest($"Das Passwort muss mindestens {PasswordHasher.MinLength} Zeichen haben.");
+    if (!string.Equals(u.Username, r.Username.Trim(), StringComparison.Ordinal) && await repo.GetByUsernameAsync(r.Username.Trim()) != null)
+        return Results.BadRequest("Benutzername ist schon vergeben.");
     userAccess.Invalidate(u.Username);
     var passwordChanged = !string.IsNullOrWhiteSpace(r.Password);
     u.Username = r.Username.Trim(); u.FirstName = r.FirstName?.Trim() ?? ""; u.LastName = r.LastName?.Trim() ?? "";
     u.Email = r.Email?.Trim() ?? "";
     u.Role = Enum.TryParse<UserRole>(r.Role, out var role) ? role : u.Role;
-    if (!string.IsNullOrWhiteSpace(r.Password)) u.PasswordHash = FeuerwehrListen.Services.AuthenticationService.HashPassword(r.Password);
-    u.QrAuthCode = string.IsNullOrWhiteSpace(r.QrAuthCode) ? null : r.QrAuthCode.Trim();
-    u.AdminPin = string.IsNullOrWhiteSpace(r.AdminPin) ? null : r.AdminPin.Trim();
+    if (!string.IsNullOrWhiteSpace(r.Password)) u.PasswordHash = PasswordHasher.Hash(r.Password);
+    // QR-Code/PIN liegen nur gehasht vor: leer = unveraendert, Entfernen nur ausdruecklich.
+    if (r.ClearQrAuthCode) u.QrAuthCode = null;
+    else if (!string.IsNullOrWhiteSpace(r.QrAuthCode)) u.QrAuthCode = SecretCodes.HashQr(r.QrAuthCode);
+    if (r.ClearAdminPin) u.AdminPin = null;
+    else if (!string.IsNullOrWhiteSpace(r.AdminPin)) u.AdminPin = PasswordHasher.Hash(r.AdminPin.Trim());
     u.HasListAccess = r.HasListAccess;
     u.ModuleAccess = UserAccessService.SerializeModules(r.FullAccess, r.Modules);
     u.AllowEnrollment = r.AllowEnrollment;
@@ -1746,12 +1854,21 @@ staff.MapGet("/statistics", async (StatisticsService stats, int? listType, DateT
 });
 
 // --- Einstellungen (Key-Value) ---
+// Passwoerter werden nie an den Browser zurueckgegeben (nur "gesetzt"-Platzhalter), der
+// private VAPID-Schluessel gar nicht. Beim Speichern bleibt ein unveraenderter Platzhalter
+// wirkungslos.
 admin.MapGet("/settings", async (SettingsService settings) =>
-    Results.Json(await settings.GetAllSettingsAsync()));
+    Results.Json((await settings.GetAllSettingsAsync())
+        .Where(kv => !SecretSettings.IsHidden(kv.Key))
+        .ToDictionary(kv => kv.Key, kv => SecretSettings.IsMasked(kv.Key) && !string.IsNullOrEmpty(kv.Value) ? SecretSettings.Mask : kv.Value)));
 admin.MapPost("/settings", async (SettingsService settings, IWebHostEnvironment env, Dictionary<string, string> body) =>
 {
     foreach (var kv in body)
+    {
+        if (SecretSettings.IsHidden(kv.Key)) continue;
+        if (SecretSettings.IsMasked(kv.Key) && kv.Value == SecretSettings.Mask) continue;
         await settings.UpdateSettingAsync(kv.Key, kv.Value ?? "");
+    }
     // manifest.json wird dynamisch aus den Einstellungen erzeugt (siehe Branding-Middleware).
     return Results.Ok();
 });
@@ -1768,6 +1885,8 @@ admin.MapGet("/scheduled", async (ScheduledListRepository repo) =>
 admin.MapPost("/scheduled", async (ScheduledListRepository repo, ScheduledReq r) =>
 {
     var isAtt = r.Type == "Attendance";
+    if (!isAtt && !string.IsNullOrWhiteSpace(r.OperationNumber) && !NextcloudService.IsValidOperationNumber(r.OperationNumber))
+        return Results.BadRequest("Ungültige Einsatznummer.");
     var id = await repo.CreateAsync(new ScheduledList
     {
         Type = isAtt ? ScheduledListType.Attendance : ScheduledListType.Operation,
@@ -1822,9 +1941,19 @@ admin.MapPost("/scheduled/{id:int}/process", async (int id, ScheduledListReposit
 
 // B4: Nextcloud "Verbindung testen". Body optional (url/user/pass); ohne Body werden die
 // gespeicherten Settings getestet (TestConnectionAsync faellt auf Config() zurueck).
-admin.MapPost("/nextcloud/test", async (NextcloudService nc, NextcloudTestReq? req) =>
+admin.MapPost("/nextcloud/test", async (NextcloudService nc, SettingsService settings, NextcloudTestReq? req) =>
 {
-    var (ok, message) = await nc.TestConnectionAsync(req?.Url, req?.User, req?.Pass);
+    // Gespeichertes Passwort nur an die gespeicherte Adresse/den gespeicherten Benutzer schicken -
+    // sonst liesse es sich mit einer fremden URL abgreifen.
+    var pass = req?.Pass;
+    if (string.IsNullOrEmpty(pass) || pass == SecretSettings.Mask)
+    {
+        var sameTarget = (req?.Url == null || req.Url.Trim().TrimEnd('/') == (settings.GetSetting(SettingKeys.NextcloudUrl) ?? "").Trim().TrimEnd('/'))
+            && (req?.User == null || req.User.Trim() == (settings.GetSetting(SettingKeys.NextcloudUsername) ?? "").Trim());
+        if (!sameTarget) return Results.Json(new { ok = false, message = "Bei geänderter Adresse oder geändertem Benutzer bitte das App-Passwort neu eingeben." });
+        pass = null;
+    }
+    var (ok, message) = await nc.TestConnectionAsync(req?.Url, req?.User, pass);
     return Results.Json(new { ok, message });
 });
 
@@ -1900,10 +2029,10 @@ admin.MapPost("/branding/icon", async (HttpRequest http, DataPathService data) =
 });
 
 // Anwesenheitsliste: Detail + Eintraege
-app.MapGet("/client-api/attendance/{id:int}", async (int id, AttendanceListRepository repo, AttendanceEntryRepository entryRepo, SettingsService settings) =>
+app.MapGet("/client-api/attendance/{id:int}", async (int id, HttpContext http, AttendanceListRepository repo, AttendanceEntryRepository entryRepo, SettingsService settings) =>
 {
     var list = await repo.GetByIdAsync(id);
-    if (list == null) return Results.NotFound();
+    if (list == null || !ListGate.Allowed(http, list)) return Results.NotFound();
     var entries = await entryRepo.GetByListIdAsync(id);
     return Results.Json(new
     {
@@ -1923,9 +2052,9 @@ app.MapGet("/client-api/attendance/{id:int}", async (int id, AttendanceListRepos
 app.MapPost("/client-api/attendance/{id:int}/add", async (int id, HttpContext http, AttendanceListRepository repo, AttendanceEntryRepository entryRepo, MemberRepository memberRepo, UnitAssignmentService unitSvc, AttendanceAddRequest req) =>
 {
     var list = await repo.GetByIdAsync(id);
-    if (list == null) return Results.NotFound();
-    // Geschlossene Listen: Nachtragen nur fuer angemeldete Benutzer
-    if (list.Status != ListStatus.Open && !(http.User.Identity?.IsAuthenticated ?? false)) return Results.Forbid();
+    if (list == null || !ListGate.Allowed(http, list)) return Results.NotFound();
+    // Geschlossene Listen: Nachtragen nur fuer Verwaltungskonten
+    if (list.Status != ListStatus.Open && !ListGate.MayEditClosed(http)) return Results.Forbid();
 
     Member? member = null;
     if (req.MemberId is int mid)
@@ -1944,7 +2073,7 @@ app.MapPost("/client-api/attendance/{id:int}/add", async (int id, HttpContext ht
         // Dienstausweis-QR (Mitgliederbereich) wie ein Mitglieds-Code akzeptieren.
         member ??= await memberRepo.GetByCardCodeAsync(input);
         if (member == null && int.TryParse(input, out _)) member = await memberRepo.GetByMemberNumberAsync(input);
-        if (member == null)
+        if (member == null && http.RequestServices.GetRequiredService<NetworkAccessService>().MayLookupMembersByName(http))
         {
             var found = await memberRepo.SearchAsync(input);
             if (found.Count == 1) member = found[0];
@@ -1956,6 +2085,12 @@ app.MapPost("/client-api/attendance/{id:int}/add", async (int id, HttpContext ht
 
     var name = $"{member.FirstName} {member.LastName}";
     int targetListId = req.TargetListId ?? id;
+    // Umleitungsziel muss ebenfalls eine erlaubte Liste sein (offen bzw. Verwaltungskonto).
+    if (targetListId != id)
+    {
+        var target = await repo.GetByIdAsync(targetListId);
+        if (target == null || (target.Status != ListStatus.Open && !ListGate.MayEditClosed(http))) return Results.NotFound();
+    }
 
     if (req.TargetListId == null && list.Status == ListStatus.Open && list.UnitNumber.HasValue)
     {
@@ -1994,10 +2129,10 @@ app.MapPost("/client-api/attendance/{id:int}/add", async (int id, HttpContext ht
 }).DisableAntiforgery();
 
 // Einsatzliste: Detail + Fahrzeuge + Funktionen + Eintraege
-app.MapGet("/client-api/operation/{id:int}", async (int id, OperationListRepository repo, OperationEntryRepository entryRepo, OperationEntryFunctionRepository efRepo, VehicleRepository vehicleRepo, OperationFunctionRepository funcRepo, PersonalRequirementsService reqSvc) =>
+app.MapGet("/client-api/operation/{id:int}", async (int id, HttpContext http, OperationListRepository repo, OperationEntryRepository entryRepo, OperationEntryFunctionRepository efRepo, VehicleRepository vehicleRepo, OperationFunctionRepository funcRepo, PersonalRequirementsService reqSvc) =>
 {
     var list = await repo.GetByIdAsync(id);
-    if (list == null) return Results.NotFound();
+    if (list == null || !ListGate.Allowed(http, list)) return Results.NotFound();
     var entries = await entryRepo.GetByListIdAsync(id);
     var funcMap = await efRepo.GetFunctionsForEntriesAsync(entries.Select(e => e.Id).ToList());
     // Doppelalarmierung: gibt es eine weitere (nicht archivierte) Liste mit derselben Nummer?
@@ -2058,10 +2193,10 @@ app.MapGet("/client-api/operation/{id:int}", async (int id, OperationListReposit
 });
 
 // Einsatzbericht: laden (angemeldet)
-app.MapGet("/client-api/operation/{id:int}/report", async (int id, OperationListRepository opRepo, OperationReportRepository repo, OperationEntryRepository entryRepo, OperationEntryFunctionRepository efRepo, VehicleRepository vRepo, NextcloudService nc) =>
+app.MapGet("/client-api/operation/{id:int}/report", async (int id, HttpContext http, OperationListRepository opRepo, OperationReportRepository repo, OperationEntryRepository entryRepo, OperationEntryFunctionRepository efRepo, VehicleRepository vRepo, NextcloudService nc) =>
 {
     var list = await opRepo.GetByIdAsync(id);
-    if (list == null) return Results.NotFound();
+    if (list == null || !ListGate.Allowed(http, list)) return Results.NotFound();
     var report = await repo.GetOrCreateAsync(id);
     if (string.IsNullOrWhiteSpace(report.Strasse) && !string.IsNullOrWhiteSpace(list.Address)) report.Strasse = list.Address;
     var entries = await entryRepo.GetByListIdAsync(id);
@@ -2088,10 +2223,15 @@ app.MapGet("/client-api/operation/{id:int}/report", async (int id, OperationList
 }).DisableAntiforgery(); // Einsatzbericht bewusst ohne Login (Kiosk-Wunsch)
 
 // Einsatzbericht: speichern (Report + externe Kräfte + Mittel + Fahrzeug-Stärken)
-app.MapPost("/client-api/operation/{id:int}/report", async (int id, OperationReportRepository repo, ReportSaveRequest req) =>
+app.MapPost("/client-api/operation/{id:int}/report", async (int id, HttpContext http, OperationListRepository opRepo, OperationReportRepository repo, ReportSaveRequest req) =>
 {
+    if (!ListGate.Allowed(http, await opRepo.GetByIdAsync(id))) return Results.NotFound();
     // Ohne Bericht im Body gab es bisher einen 500er statt einer sauberen 400.
     if (req?.Report == null) return Results.BadRequest("Bericht fehlt.");
+    // Unterschriften: nur PNG-Data-URLs mit begrenzter Groesse/Abmessung - sonst kann ein
+    // praepariertes Bild beim PDF-Export Gigabytes an Speicher belegen.
+    if (!SignatureImage.IsAcceptable(req.Report.UnterschriftIukImage) || !SignatureImage.IsAcceptable(req.Report.UnterschriftEinsatzleiterImage))
+        return Results.BadRequest("Unterschrift ungültig oder zu groß.");
     var existing = await repo.GetOrCreateAsync(id);
     var r = req.Report;
     r.Id = existing.Id; r.OperationListId = id; r.CreatedAt = existing.CreatedAt; r.UpdatedAt = DateTime.Now;
@@ -2115,8 +2255,9 @@ app.MapPost("/client-api/operation/{id:int}/report", async (int id, OperationRep
 // B8: Gesamtstaerke live neu berechnen. Nimmt die aktuellen (noch ungespeicherten) externen
 // Kraefte + Fahrzeug-Staerken aus dem Body; die gescannten Einsatz-Eintraege + funcMap holt der
 // Endpoint selbst aus der DB (analog report-GET). Rueckgabe { gesamt } im "F/M/Gesamt"-Format.
-app.MapPost("/client-api/operation/{id:int}/report/strength", async (int id, OperationEntryRepository entryRepo, OperationEntryFunctionRepository efRepo, ReportStrengthReq req) =>
+app.MapPost("/client-api/operation/{id:int}/report/strength", async (int id, HttpContext http, OperationListRepository opRepo, OperationEntryRepository entryRepo, OperationEntryFunctionRepository efRepo, ReportStrengthReq req) =>
 {
+    if (!ListGate.Allowed(http, await opRepo.GetByIdAsync(id))) return Results.NotFound();
     var entries = await entryRepo.GetByListIdAsync(id);
     var funcMap = await efRepo.GetFunctionsForEntriesAsync(entries.Select(e => e.Id).ToList());
     var gesamt = StrengthCalc.CombinedTotal(
@@ -2128,10 +2269,10 @@ app.MapPost("/client-api/operation/{id:int}/report/strength", async (int id, Ope
 }).DisableAntiforgery(); // Einsatzbericht bewusst ohne Login (Kiosk-Wunsch)
 
 // Einsatzbericht: Bildanzahl (Nextcloud)
-app.MapGet("/client-api/operation/{id:int}/report/image-count", async (int id, OperationListRepository opRepo, NextcloudService nc) =>
+app.MapGet("/client-api/operation/{id:int}/report/image-count", async (int id, HttpContext http, OperationListRepository opRepo, NextcloudService nc) =>
 {
     var list = await opRepo.GetByIdAsync(id);
-    if (list == null || !nc.IsConfigured) return Results.Json(new { count = 0 });
+    if (list == null || !nc.IsConfigured || !ListGate.Allowed(http, list)) return Results.Json(new { count = 0 });
     var folder = nc.BuildOperationFolder(list.AlertTime.Year, list.OperationNumber);
     var count = await nc.CountFilesAsync(folder);
     return Results.Json(new { count = count >= 0 ? count : 0 });
@@ -2141,17 +2282,23 @@ app.MapGet("/client-api/operation/{id:int}/report/image-count", async (int id, O
 app.MapPost("/client-api/operation/{id:int}/report/images", async (int id, HttpRequest http, OperationListRepository opRepo, NextcloudService nc) =>
 {
     var list = await opRepo.GetByIdAsync(id);
-    if (list == null || !nc.IsConfigured) return Results.BadRequest();
+    if (list == null || !nc.IsConfigured || !ListGate.Allowed(http.HttpContext, list)) return Results.BadRequest();
     var folder = nc.BuildOperationFolder(list.AlertTime.Year, list.OperationNumber);
     var existing = await nc.GetExistingFileNamesAsync(folder);
     var form = await http.ReadFormAsync();
     int ok = 0, skipped = 0; var errors = new List<string>();
+    if (form.Files.Count > UploadImages.MaxFiles) return Results.BadRequest($"Höchstens {UploadImages.MaxFiles} Bilder auf einmal.");
     foreach (var f in form.Files)
     {
         var name = string.Join("_", f.FileName.Split(Path.GetInvalidFileNameChars()));
         if (existing.Contains(name)) { skipped++; continue; }
-        try { using var ms = new MemoryStream(); await f.CopyToAsync(ms); await nc.UploadAsync(folder, name, ms.ToArray(), f.ContentType); ok++; }
-        catch (Exception ex) { errors.Add($"{f.FileName}: {ex.Message}"); }
+        try
+        {
+            var img = await UploadImages.ReadAsync(f);
+            if (img == null) { errors.Add($"{f.FileName}: kein unterstütztes Bild (JPG, PNG, GIF, WebP, HEIC; max. 20 MB)"); continue; }
+            await nc.UploadAsync(folder, name, img.Value.Data, img.Value.ContentType); ok++;
+        }
+        catch (Exception ex) { app.Logger.LogWarning(ex, "Bild-Upload fehlgeschlagen"); errors.Add($"{f.FileName}: Hochladen fehlgeschlagen"); }
     }
     var count = await nc.CountFilesAsync(folder);
     return Results.Json(new { ok, skipped, errors, count = count >= 0 ? count : ok });
@@ -2159,10 +2306,10 @@ app.MapPost("/client-api/operation/{id:int}/report/images", async (int id, HttpR
 
 // Einsatzbericht: vorhandene Bilder auflisten / anzeigen / loeschen (Nextcloud).
 // Wie der Upload bewusst ohne Login (Kiosk-Wunsch); Dateinamen werden gegen den Ordnerinhalt geprueft.
-app.MapGet("/client-api/operation/{id:int}/report/images", async (int id, OperationListRepository opRepo, NextcloudService nc) =>
+app.MapGet("/client-api/operation/{id:int}/report/images", async (int id, HttpContext http, OperationListRepository opRepo, NextcloudService nc) =>
 {
     var list = await opRepo.GetByIdAsync(id);
-    if (list == null || !nc.IsConfigured) return Results.Json(Array.Empty<object>());
+    if (list == null || !nc.IsConfigured || !ListGate.Allowed(http, list)) return Results.Json(Array.Empty<object>());
     var files = await nc.ListFilesAsync(nc.BuildOperationFolder(list.AlertTime.Year, list.OperationNumber));
     return Results.Json(files.Where(f => f.ContentType == null || f.ContentType.StartsWith("image/") || Regex.IsMatch(f.Name, @"\.(jpe?g|png|gif|webp|heic)$", RegexOptions.IgnoreCase))
         .Select(f => new { name = f.Name, size = f.Size }));
@@ -2172,18 +2319,18 @@ app.MapGet("/client-api/operation/{id:int}/report/images/{name}", async (int id,
     OperationListRepository opRepo, NextcloudService nc) =>
 {
     var list = await opRepo.GetByIdAsync(id);
-    if (list == null || !nc.IsConfigured || !IsSafeFileName(name)) return Results.NotFound();
+    if (list == null || !nc.IsConfigured || !IsSafeFileName(name) || !ListGate.Allowed(http, list)) return Results.NotFound();
     var folder = nc.BuildOperationFolder(list.AlertTime.Year, list.OperationNumber);
     var file = thumb == true ? await nc.PreviewAsync(folder, name, 320) : await nc.DownloadAsync(folder, name);
     if (file == null) return Results.NotFound();
     http.Response.Headers.CacheControl = "private, max-age=3600";
-    return Results.File(file.Value.Data, file.Value.ContentType);
+    return UploadImages.Serve(http, file.Value.Data, name, thumb == true);
 }).DisableAntiforgery();
 
-app.MapDelete("/client-api/operation/{id:int}/report/images/{name}", async (int id, string name, OperationListRepository opRepo, NextcloudService nc) =>
+app.MapDelete("/client-api/operation/{id:int}/report/images/{name}", async (int id, string name, HttpContext http, OperationListRepository opRepo, NextcloudService nc) =>
 {
     var list = await opRepo.GetByIdAsync(id);
-    if (list == null || !nc.IsConfigured || !IsSafeFileName(name)) return Results.NotFound();
+    if (list == null || !nc.IsConfigured || !IsSafeFileName(name) || !ListGate.Allowed(http, list)) return Results.NotFound();
     var folder = nc.BuildOperationFolder(list.AlertTime.Year, list.OperationNumber);
     var existing = await nc.GetExistingFileNamesAsync(folder);
     if (!existing.Contains(name)) return Results.NotFound();
@@ -2216,7 +2363,7 @@ app.MapGet("/client-api/defects/{id:int}/images/{name}", async (int id, string n
     var file = thumb == true ? await nc.PreviewAsync(folder, name, 320) : await nc.DownloadAsync(folder, name);
     if (file == null) return Results.NotFound();
     http.Response.Headers.CacheControl = "private, max-age=3600";
-    return Results.File(file.Value.Data, file.Value.ContentType);
+    return UploadImages.Serve(http, file.Value.Data, name, thumb == true);
 }).DisableAntiforgery();
 
 app.MapPost("/client-api/defects/{id:int}/images", async (int id, HttpRequest http, DefectRepository repo, NextcloudService nc) =>
@@ -2227,14 +2374,19 @@ app.MapPost("/client-api/defects/{id:int}/images", async (int id, HttpRequest ht
     var existing = await nc.GetExistingFileNamesAsync(folder);
     var form = await http.ReadFormAsync();
     int ok = 0; var errors = new List<string>();
+    if (form.Files.Count > UploadImages.MaxFiles) return Results.BadRequest($"Höchstens {UploadImages.MaxFiles} Bilder auf einmal.");
     foreach (var f in form.Files)
     {
-        if (!(f.ContentType ?? "").StartsWith("image/")) { errors.Add($"{f.FileName}: kein Bild"); continue; }
         var name = string.Join("_", f.FileName.Split(Path.GetInvalidFileNameChars()));
         // Gleicher Name schon vorhanden (z. B. "image.jpg" vom Handy) -> eindeutig machen statt ueberspringen.
         if (existing.Contains(name)) name = $"{Path.GetFileNameWithoutExtension(name)}-{DateTime.Now:HHmmss}{ok}{Path.GetExtension(name)}";
-        try { using var ms = new MemoryStream(); await f.CopyToAsync(ms); await nc.UploadAsync(folder, name, ms.ToArray(), f.ContentType!); ok++; existing.Add(name); }
-        catch (Exception ex) { errors.Add($"{f.FileName}: {ex.Message}"); }
+        try
+        {
+            var img = await UploadImages.ReadAsync(f);
+            if (img == null) { errors.Add($"{f.FileName}: kein unterstütztes Bild (JPG, PNG, GIF, WebP, HEIC; max. 20 MB)"); continue; }
+            await nc.UploadAsync(folder, name, img.Value.Data, img.Value.ContentType); ok++; existing.Add(name);
+        }
+        catch (Exception ex) { app.Logger.LogWarning(ex, "Bild-Upload fehlgeschlagen"); errors.Add($"{f.FileName}: Hochladen fehlgeschlagen"); }
     }
     return Results.Json(new { ok, errors });
 }).DisableAntiforgery();
@@ -2249,12 +2401,13 @@ app.MapDelete("/client-api/defects/{id:int}/images/{name}", async (int id, strin
 }).RequireAuthorization("Staff").DisableAntiforgery();
 
 // Einsatz-Eintrag loeschen (Bearbeiten-Seite, angemeldet)
-app.MapDelete("/client-api/operation/{id:int}/entry/{entryId:int}", async (int entryId, OperationEntryRepository repo) =>
-{ await repo.DeleteAsync(entryId); return Results.Ok(); }).RequireAuthorization().DisableAntiforgery();
+app.MapDelete("/client-api/operation/{id:int}/entry/{entryId:int}", async (int id, int entryId, OperationEntryRepository repo) =>
+    await repo.DeleteFromListAsync(id, entryId) > 0 ? Results.Ok() : Results.NotFound())
+    .RequireAuthorization("Staff").DisableAntiforgery();
 
 // Mitglied fuer Einsatz-Eintrag aufloesen (danach waehlt der Client Fahrzeug + Funktionen)
 // Bewusst anonym fuer Kiosk-LAN; bei oeffentlicher Erreichbarkeit absichern (DSGVO).
-app.MapPost("/client-api/operation/{id:int}/resolve", async (int id, MemberRepository memberRepo, OperationResolveRequest req) =>
+app.MapPost("/client-api/operation/{id:int}/resolve", async (int id, HttpContext http, NetworkAccessService access, MemberRepository memberRepo, OperationResolveRequest req) =>
 {
     var input = (req.Code ?? "").Trim();
     if (input.Length == 0) return Results.Json(new { status = "notfound" });
@@ -2268,7 +2421,7 @@ app.MapPost("/client-api/operation/{id:int}/resolve", async (int id, MemberRepos
     // Dienstausweis-QR (Mitgliederbereich) wie ein Mitglieds-Code akzeptieren.
         member ??= await memberRepo.GetByCardCodeAsync(input);
         if (member == null && int.TryParse(input, out _)) member = await memberRepo.GetByMemberNumberAsync(input);
-    if (member == null)
+    if (member == null && access.MayLookupMembersByName(http))
     {
         var found = await memberRepo.SearchAsync(input);
         if (found.Count == 1) member = found[0];
@@ -2283,9 +2436,9 @@ app.MapPost("/client-api/operation/{id:int}/resolve", async (int id, MemberRepos
 app.MapPost("/client-api/operation/{id:int}/add", async (int id, HttpContext http, OperationListRepository repo, OperationEntryRepository entryRepo, OperationEntryFunctionRepository efRepo, MemberRepository memberRepo, VehicleRepository vehicleRepo, OperationAddRequest req) =>
 {
     var list = await repo.GetByIdAsync(id);
-    if (list == null) return Results.NotFound();
-    // Geschlossene Listen: Nachtragen nur fuer angemeldete Benutzer (analog attendance/add).
-    if (list.Status != ListStatus.Open && !(http.User.Identity?.IsAuthenticated ?? false)) return Results.Forbid();
+    if (list == null || !ListGate.Allowed(http, list)) return Results.NotFound();
+    // Geschlossene Listen: Nachtragen nur fuer Verwaltungskonten (analog attendance/add).
+    if (list.Status != ListStatus.Open && !ListGate.MayEditClosed(http)) return Results.Forbid();
     var member = await memberRepo.GetByIdAsync(req.MemberId);
     if (member == null) return Results.Json(new { status = "notfound" });
 
@@ -2400,10 +2553,11 @@ app.MapPost("/client-api/defects/{id:int}/note", async (int id, DefectRepository
 // anonym (Kiosk, keine Anmeldung), daher ist auch diese Suche anonym - analog zur bestehenden
 // anonymen Mitglieds-Aufloesung (z. B. /client-api/operation/{id}/resolve). Es werden nur wenige
 // Treffer (max 8) mit begrenzten Feldern (id, name, number) zurueckgegeben.
-app.MapGet("/client-api/members/search", async (MemberRepository repo, string? q) =>
+app.MapGet("/client-api/members/search", async (HttpContext http, NetworkAccessService access, MemberRepository repo, string? q) =>
 {
     var term = (q ?? "").Trim();
-    if (term.Length < 2) return Results.Json(Array.Empty<object>());
+    // Anonyme Besucher von aussen: keine Namenssuche (sonst Mitgliederliste abfragbar).
+    if (term.Length < 2 || !access.MayLookupMembersByName(http)) return Results.Json(Array.Empty<object>());
     var found = await repo.SearchAsync(term, 8);
     return Results.Json(found.Select(m => new { id = m.Id, name = $"{m.FirstName} {m.LastName}", number = m.MemberNumber }));
 }).DisableAntiforgery();
@@ -2423,8 +2577,9 @@ app.MapPost("/client-api/firesafetywatch-link/{publicId}/register", async (strin
 app.MapPost("/client-api/firesafetywatch/{id:int}/register", async (int id, HttpContext http, FireSafetyWatchRepository watchRepo, FireSafetyWatchRequirementRepository reqRepo, FireSafetyWatchEntryRepository entryRepo, MemberRepository memberRepo, FswRegisterRequest req) =>
     await FswRegisterAsync(await watchRepo.GetByIdAsync(id), http, reqRepo, entryRepo, memberRepo, req)).DisableAntiforgery();
 
-app.MapDelete("/client-api/firesafetywatch/{id:int}/entry/{entryId:int}", async (int entryId, FireSafetyWatchEntryRepository entryRepo) =>
-{ await entryRepo.DeleteAsync(entryId); return Results.Ok(); }).RequireAuthorization("Admin").DisableAntiforgery();
+app.MapDelete("/client-api/firesafetywatch/{id:int}/entry/{entryId:int}", async (int id, int entryId, FireSafetyWatchEntryRepository entryRepo) =>
+    await entryRepo.DeleteFromWatchAsync(id, entryId) > 0 ? Results.Ok() : Results.NotFound())
+    .RequireAuthorization("Admin").DisableAntiforgery();
 
 app.MapPost("/client-api/firesafetywatch/{id:int}/close", async (int id, FireSafetyWatchRepository repo, ListNotificationService notif) =>
 {
@@ -3073,8 +3228,9 @@ app.MapPost("/client-api/attendance/{id:int}/close", async (int id, AttendanceLi
 }).RequireAuthorization().DisableAntiforgery();
 
 // Anwesenheitsliste: Eintrag loeschen (angemeldet)
-app.MapDelete("/client-api/attendance/{id:int}/entry/{entryId:int}", async (int entryId, AttendanceEntryRepository repo) =>
-{ await repo.DeleteAsync(entryId); return Results.Ok(); }).RequireAuthorization().DisableAntiforgery();
+app.MapDelete("/client-api/attendance/{id:int}/entry/{entryId:int}", async (int id, int entryId, AttendanceEntryRepository repo) =>
+    await repo.DeleteFromListAsync(id, entryId) > 0 ? Results.Ok() : Results.NotFound())
+    .RequireAuthorization("Staff").DisableAntiforgery();
 
 // Anwesenheitsliste: als entschuldigt eintragen (jeder angemeldete Nutzer)
 app.MapPost("/client-api/attendance/{id:int}/excuse", async (int id, AttendanceEntryRepository entryRepo, MemberRepository memberRepo, ExcuseReq req) =>
@@ -3187,6 +3343,8 @@ app.MapPost("/client-api/attendance/create", async (AttendanceListRepository rep
 app.MapPost("/client-api/operation/create", async (OperationListRepository repo, KeywordRepository kw, CreateOperationRequest req) =>
 {
     if (string.IsNullOrWhiteSpace(req.OperationNumber) || string.IsNullOrWhiteSpace(req.Keyword)) return Results.BadRequest();
+    if (!NextcloudService.IsValidOperationNumber(req.OperationNumber))
+        return Results.BadRequest("Die Einsatznummer darf keine Schrägstriche oder Steuerzeichen enthalten (max. 50 Zeichen).");
     // Doppelalarmierung: die Leitstelle schickt meist dieselbe Einsatznummer noch einmal. Gibt es
     // dazu schon eine offene Liste, nicht stillschweigend eine zweite anlegen, sondern melden -
     // der Client bietet dann "vorhandene Liste oeffnen" oder "trotzdem anlegen" (Force) an.
@@ -3297,20 +3455,23 @@ static async Task<IResult> FswRegisterAsync(FireSafetyWatch? watch, HttpContext 
 {
     // Geschlossene Wachen: Nachtragen nur fuer angemeldete Benutzer (analog attendance/add).
     if (watch == null) return Results.NotFound();
-    if (watch.Status != ListStatus.Open && !(http.User.Identity?.IsAuthenticated ?? false)) return Results.Forbid();
+    if (watch.Status != ListStatus.Open && !ListGate.MayEditClosed(http)) return Results.Forbid();
     // Die Anforderung muss zu DIESER Wache gehoeren - sonst liesse sich ueber den Direktlink
     // einer Wache in eine fremde Wache eintragen.
     if (!(await reqRepo.GetByWatchIdAsync(watch.Id)).Any(r => r.Id == req.RequirementId)) return Results.BadRequest();
 
     Member? member = null;
-    if (req.MemberId is int mid) member = await memberRepo.GetByIdAsync(mid);
+    // Auswahl per interner Id nur, wo auch die Namenssuche erlaubt ist (sonst liessen sich
+    // Namen per fortlaufender Id abfragen). Von aussen: Mitgliedsnummer oder Dienstausweis-QR.
+    var mayLookup = http.RequestServices.GetRequiredService<NetworkAccessService>().MayLookupMembersByName(http);
+    if (req.MemberId is int mid) member = mayLookup ? await memberRepo.GetByIdAsync(mid) : null;
     else if (!string.IsNullOrWhiteSpace(req.Code))
     {
         var input = req.Code.Trim();
         // Dienstausweis-QR (Mitgliederbereich) wie ein Mitglieds-Code akzeptieren.
         member ??= await memberRepo.GetByCardCodeAsync(input);
         if (member == null && int.TryParse(input, out _)) member = await memberRepo.GetByMemberNumberAsync(input);
-        if (member == null)
+        if (member == null && mayLookup)
         {
             var found = await memberRepo.SearchAsync(input);
             if (found.Count == 1) member = found[0];
@@ -3339,6 +3500,11 @@ static bool CanEditCalendarEvent(UserAccessService.AccessInfo? viewer, CalendarE
 // Mitglieder-Konto: Name "member:{Nummer}" - darueber loest UserAccessService die Rechte auf.
 static async Task SignInMember(HttpContext ctx, Member member)
 {
+    var access = ctx.RequestServices.GetRequiredService<UserAccessService>();
+    var principalName = UserAccessService.MemberPrincipalName(member.MemberNumber);
+    access.Invalidate(principalName);
+    var info = await access.GetAsync(principalName);
+    if (info == null) return;
     var linked = await ctx.RequestServices.GetRequiredService<UserRepository>().GetByMemberIdAsync(member.Id);
     var claims = new List<Claim>
     {
@@ -3347,7 +3513,8 @@ static async Task SignInMember(HttpContext ctx, Member member)
         new("FirstName", member.FirstName ?? ""),
         new("LastName", member.LastName ?? ""),
         new("ListAccess", "true"),
-        new("MemberId", member.Id.ToString())
+        new("MemberId", member.Id.ToString()),
+        new(UserAccessService.StampClaim, info.Stamp)
     };
     // Verknuepfter Benutzer (Admin/User): dessen Rolle zusaetzlich - Listen bearbeiten, abschliessen ...
     if (linked is { Role: UserRole.User or UserRole.Admin }) claims.Add(new(ClaimTypes.Role, linked.Role.ToString()));
@@ -3356,7 +3523,15 @@ static async Task SignInMember(HttpContext ctx, Member member)
         new AuthenticationProperties { IsPersistent = true });
 }
 
+// Lokaler Pfad fuer Weiterleitungen (Logik wie Url.IsLocalUrl): beginnt mit genau einem "/",
+// danach kein "/" oder "\\" und keine Steuerzeichen - "/\\evil.de" waere fuer Browser "//evil.de".
+static bool IsLocalUrl(string? url) =>
+    !string.IsNullOrEmpty(url) && url[0] == '/'
+    && (url.Length == 1 || (url[1] != '/' && url[1] != '\\'))
+    && !url.Any(char.IsControl);
+
 // Dateiname aus der URL: nur ein einzelner Name, keine Pfade.
+// (UploadImages: siehe Ende der Datei)
 
 static bool IsSafeFileName(string? name) =>
     !string.IsNullOrWhiteSpace(name) && name.Length <= 255 && name != "." && name != ".."
@@ -3364,8 +3539,13 @@ static bool IsSafeFileName(string? name) =>
 
 static async Task SignInUser(HttpContext ctx, User user)
 {
+    var access = ctx.RequestServices.GetRequiredService<UserAccessService>();
+    access.Invalidate(user.Username);
+    var info = await access.GetAsync(user.Username);
+    if (info == null) return;
     var claims = new List<Claim>
     {
+        new(UserAccessService.StampClaim, info.Stamp),
         new(ClaimTypes.Name, user.Username),
         new(ClaimTypes.Role, user.Role.ToString()),
         new("FirstName", user.FirstName ?? ""),
@@ -3406,7 +3586,8 @@ public record ApiKeyReq(string? Description);
 // (Password) und zeigt es einmalig an; ist SendWelcomeMail=true und Email gesetzt, versendet der
 // POST die Zugangsdaten (Benutzername + Klartext-Passwort) per Mail.
 public record UserReq(string Username, string? FirstName, string? LastName, string Role, string? Password, string? QrAuthCode, string? AdminPin, string? Email = null, bool SendWelcomeMail = false, bool HasListAccess = true, List<int>? KeyIds = null,
-    bool FullAccess = true, List<string>? Modules = null, bool AllowEnrollment = false, int? MemberId = null);
+    bool FullAccess = true, List<string>? Modules = null, bool AllowEnrollment = false, int? MemberId = null,
+    bool ClearQrAuthCode = false, bool ClearAdminPin = false);
 public record PermissionKeyReq(string? Name, string? Description);
 // RedirectUris zeilenweise, RequiredKeys kommagetrennt. RegenerateSecret nur bei PUT relevant.
 public record SsoClientReq(string? Name, string? RedirectUris, string? RequiredKeys, bool IsActive = true, bool RegenerateSecret = false);
@@ -3452,4 +3633,114 @@ public static class AppVersion
         (System.Reflection.Assembly.GetExecutingAssembly()
             .GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
             .FirstOrDefault() as System.Reflection.AssemblyInformationalVersionAttribute)?.InformationalVersion?.Split('+')[0] ?? "?";
+}
+
+/// <summary>
+/// Bilder fuer Einsatzbericht und Maengel. Hochgeladen wird nur, was nach Endung UND
+/// Dateisignatur ein Bild ist; ausgeliefert wird nur ein solcher Bildtyp inline, alles
+/// andere als Download. Sonst liesse sich eine HTML-/SVG-Datei hochladen, die beim Oeffnen
+/// im Kontext der App Skript ausfuehrt (gespeichertes XSS).
+/// </summary>
+public static class UploadImages
+{
+    public const int MaxFiles = 30;
+    public const long MaxBytes = 20L * 1024 * 1024;
+
+    private static readonly Dictionary<string, string> Types = new(StringComparer.OrdinalIgnoreCase)
+    {
+        [".jpg"] = "image/jpeg", [".jpeg"] = "image/jpeg", [".png"] = "image/png", [".gif"] = "image/gif",
+        [".webp"] = "image/webp", [".heic"] = "image/heic", [".heif"] = "image/heif"
+    };
+
+    public static async Task<(byte[] Data, string ContentType)?> ReadAsync(IFormFile f)
+    {
+        if (f.Length <= 0 || f.Length > MaxBytes) return null;
+        if (!Types.TryGetValue(Path.GetExtension(f.FileName ?? ""), out var type)) return null;
+        using var ms = new MemoryStream();
+        await f.CopyToAsync(ms);
+        var data = ms.ToArray();
+        return MatchesSignature(data, type) ? (data, type) : null;
+    }
+
+    private static bool MatchesSignature(byte[] d, string type)
+    {
+        bool At(int offset, params byte[] sig) => d.Length >= offset + sig.Length && sig.Select((b, i) => d[offset + i] == b).All(x => x);
+        return type switch
+        {
+            "image/jpeg" => At(0, 0xFF, 0xD8, 0xFF),
+            "image/png" => At(0, 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A),
+            "image/gif" => At(0, (byte)'G', (byte)'I', (byte)'F', (byte)'8'),
+            "image/webp" => At(0, (byte)'R', (byte)'I', (byte)'F', (byte)'F') && At(8, (byte)'W', (byte)'E', (byte)'B', (byte)'P'),
+            "image/heic" or "image/heif" => At(4, (byte)'f', (byte)'t', (byte)'y', (byte)'p'),
+            _ => false
+        };
+    }
+
+    /// <summary>Bild ausliefern: bekannte Bildtypen inline, sonst als Download. Immer mit
+    /// Sandbox-CSP, damit selbst eine falsch erkannte Datei kein Skript ausfuehren kann.</summary>
+    public static IResult Serve(HttpContext http, byte[] data, string name, bool isThumbnail)
+    {
+        http.Response.Headers["Content-Security-Policy"] = "sandbox; default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'";
+        http.Response.Headers["X-Content-Type-Options"] = "nosniff";
+        if (isThumbnail) return Results.File(data, "image/png");
+        if (Types.TryGetValue(Path.GetExtension(name), out var type) && MatchesSignature(data, type))
+            return Results.File(data, type);
+        return Results.File(data, "application/octet-stream", "datei" + Path.GetExtension(name).Where(char.IsLetterOrDigit).Aggregate(".", (a, c) => a + c));
+    }
+}
+
+/// <summary>
+/// Zugriff auf einzelne Listen per Id. Offene Listen: wie bisher (Modul-/Netzschranke).
+/// Abgeschlossene Listen bleiben 48 Stunden nach dem Abschluss so erreichbar (Einsatzbericht
+/// am Kiosk nachtragen). Danach und fuer archivierte Listen nur Verwaltungskonten mit
+/// Vollzugang - sonst liessen sich alte Einsaetze samt Berichten per fortlaufender Nummer
+/// abrufen und ueberschreiben.
+/// </summary>
+public static class ListGate
+{
+    public static readonly TimeSpan GracePeriod = TimeSpan.FromHours(48);
+
+    public static bool Allowed(HttpContext http, ListStatus status, DateTime? closedAt, bool isArchived)
+    {
+        if (status == ListStatus.Open && !isArchived) return true;
+        if (!isArchived && closedAt is DateTime c && DateTime.Now - c < GracePeriod) return true;
+        var info = http.RequestServices.GetRequiredService<UserAccessService>().Get(http);
+        return info is { IsFull: true } && (http.User.IsInRole("Admin") || http.User.IsInRole("User"));
+    }
+
+    public static bool Allowed(HttpContext http, OperationList? l) => l != null && Allowed(http, l.Status, l.ClosedAt, l.IsArchived);
+    public static bool Allowed(HttpContext http, AttendanceList? l) => l != null && Allowed(http, l.Status, l.ClosedAt, l.IsArchived);
+
+    /// <summary>Nachtragen in abgeschlossene Listen: nur Verwaltungskonten (Admin/Benutzer).</summary>
+    public static bool MayEditClosed(HttpContext http) => http.User.IsInRole("Admin") || http.User.IsInRole("User");
+}
+
+/// <summary>Pruefung digital gezeichneter Unterschriften (PNG-Data-URL vom Canvas).</summary>
+public static class SignatureImage
+{
+    private const int MaxBytes = 400 * 1024;
+    private const int MaxWidth = 4000, MaxHeight = 2000;
+
+    /// <summary>Leer ist erlaubt. Sonst: PNG-Data-URL, begrenzte Groesse, Abmessungen laut IHDR.</summary>
+    public static bool IsAcceptable(string? dataUrl)
+    {
+        if (string.IsNullOrEmpty(dataUrl)) return true;
+        const string prefix = "data:image/png;base64,";
+        if (!dataUrl.StartsWith(prefix, StringComparison.Ordinal) || dataUrl.Length > prefix.Length + MaxBytes * 4 / 3 + 4) return false;
+        byte[] d;
+        try { d = Convert.FromBase64String(dataUrl[prefix.Length..]); } catch (FormatException) { return false; }
+        // PNG-Signatur + IHDR (Breite/Hoehe big-endian an Offset 16/20).
+        if (d.Length < 24 || d[0] != 0x89 || d[1] != 0x50 || d[2] != 0x4E || d[3] != 0x47) return false;
+        var w = (d[16] << 24) | (d[17] << 16) | (d[18] << 8) | d[19];
+        var h = (d[20] << 24) | (d[21] << 16) | (d[22] << 8) | d[23];
+        return w > 0 && h > 0 && w <= MaxWidth && h <= MaxHeight;
+    }
+}
+
+/// <summary>Einstellungen mit Geheimnissen: maskiert (Passwoerter) bzw. nie ausgeliefert/schreibbar (Push-Schluessel).</summary>
+public static class SecretSettings
+{
+    public const string Mask = "********";
+    public static bool IsMasked(string key) => key is SettingKeys.SmtpPassword or SettingKeys.NextcloudAppPassword;
+    public static bool IsHidden(string key) => key.StartsWith("Push.Vapid", StringComparison.OrdinalIgnoreCase);
 }
