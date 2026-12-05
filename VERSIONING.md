@@ -60,7 +60,8 @@ Beim Erhöhen von MAJOR/MINOR wird der rechte Teil auf 0 gesetzt.
 * **3.13.1** – Dashboard: Dienste mit geöffneter Anwesenheitsliste nicht mehr zusätzlich als Termin
 * **3.14.0** – Sicherheits-Härtung: Self-Calls nur noch an die feste interne Adresse, Standardpasswort
   wird beim Start ersetzt (neues Passwort im Container-Log), PBKDF2 für alle Passwörter, QR-Codes/PINs/
-  API-Keys nur gehasht, Rollenänderung/Passwortwechsel beenden Sitzungen sofort, unbekannter
-  Reverse-Proxy gilt als extern, Upload nur echter Bilder, abgeschlossene Listen nach 48 h nur mit
+  API-Keys nur gehasht, Rollenänderung/Passwortwechsel beenden Sitzungen sofort (bestehende Anmeldungen
+  bleiben beim Update erhalten), **Login immer Pflicht – IP-Whitelist, Netz-Schranke und Proxy-Auswertung
+  entfernt, Kiosk nur über Gerätekonten**, Upload nur echter Bilder, abgeschlossene Listen nach 48 h nur mit
   Vollzugang, `/api` per Cookie nur für Admins, PKCE im SSO, Tag-Helfer ohne Pfad-Parameter,
   Auto-Update mit Fast-Forward-Prüfung und DB-Sicherung

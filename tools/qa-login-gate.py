@@ -1,20 +1,24 @@
 #!/usr/bin/env python3
-# QA: Login-Pflicht, Mitglieder-Grenzen, Fuehrungskreis, Pruef-Links - gegen die Testumgebung (LAN-IP = nicht gewhitelistet, 127.0.0.1 = Whitelist).
-import requests, json, sys
+# QA: Login-Pflicht (immer, aus jedem Netz), Mitglieder-Grenzen, Fuehrungskreis, Pruef-Links - gegen die Testumgebung.
+# Admin-Passwort: Umgebungsvariable FWL_ADMIN_PW (das Standardpasswort ersetzt der Server beim Start).
+import requests, json, sys, os
 LAN="http://192.168.2.81:5180"; LOCAL="http://127.0.0.1:5180"; PW="Feuerwehr2026!"
+ADMIN_PW=os.environ.get("FWL_ADMIN_PW","admin"); DEVICE_PW="Geraet2026!"
 fails=[]
 def check(name, cond, info=""):
     print(("PASS " if cond else "FAIL ")+name+("" if cond else f"  -> {info}"))
     if not cond: fails.append(name)
-def login(base,u,p):
-    s=requests.Session(); r=s.post(base+"/client-api/auth/login",json={"username":u,"password":p}).json()
+def login(base,u,p,s=None):
+    s=s or requests.Session(); r=s.post(base+"/client-api/auth/login",json={"username":u,"password":p}).json()
     assert r.get("ok"), (u,r)
     s.get(base+"/client-api/auth/complete",params={"ticket":r["ticket"]},allow_redirects=False); return s
 A=requests.Session()
 H={"Accept":"text/html"}
-print("== Anonym von LAN-IP (nicht gewhitelistet) ==")
-for p in ["/","/kalender","/mein","/admin/users","/fuehrungskreis","/firesafetywatches/5"]:
-    r=A.get(LAN+p,headers=H,allow_redirects=False); check(f"Seite {p} -> Login", r.status_code==302 and "/login" in r.headers.get("location",""), r.status_code)
+print("== Anonym - von LAN und von localhost gleich (keine IP-Ausnahmen mehr) ==")
+for base in [LAN, LOCAL]:
+    for p in ["/","/kalender","/mein","/admin/users","/fuehrungskreis","/firesafetywatches/5"]:
+        r=A.get(base+p,headers=H,allow_redirects=False); check(f"{base} Seite {p} -> Login", r.status_code==302 and "/login" in r.headers.get("location",""), r.status_code)
+    r=A.get(base+"/client-api/open-lists"); check(f"{base} open-lists -> 401", r.status_code==401, r.status_code)
 r=A.get(LAN+"/kalender",headers={"Accept":"*/*"},allow_redirects=False); check("Seite /kalender mit Accept */* -> Login", r.status_code==302, r.status_code)
 r=A.get(LAN+"/login",headers=H); check("/login erreichbar", r.status_code==200, r.status_code)
 for p in ["/client-api/open-lists","/client-api/me","/client-api/firesafetywatches","/client-api/firesafetywatch/5","/client-api/export/attendance/1/pdf",
@@ -68,11 +72,19 @@ r=k.get(LAN+f"/client-api/leadership/protocols/{small['id']}"); check("kleiner K
 ev=[e for e in g.get(LAN+"/client-api/calendar").json()["items"] if e["kind"]=="fuehrungskreis"]; check("grosser Kreis: nur grosse Sitzungen im Kalender", ev and all(e["leadershipCircle"]==1 for e in ev), [e["title"] for e in ev])
 r=g.post(LAN+"/client-api/calendar/events",json={"type":"Fuehrungskreis","leadershipCircle":2,"title":"x","start":"2027-01-01T10:00:00","end":"2027-01-01T11:00:00","allDay":False,"vehicleIds":[],"roomIds":[]}).json(); check("grosser Kreis: kleine Sitzung anlegen abgelehnt", r.get("status")=="invalid", r)
 print("== Admin ==")
-ad=login(LAN,"admin","admin")
+ad=login(LAN,"admin",ADMIN_PW)
 r=ad.get(LAN+"/api/members"); check("Admin: /api ohne Key weiterhin", r.status_code==200, r.status_code)
-r=ad.post(LAN+"/client-api/admin/enrollment/start").json(); check("Admin von LAN: Passwort-Vergabe verweigert (kein Whitelist-Geraet)", r.get("error")=="device", r)
-al=login(LOCAL,"admin","admin"); r=al.post(LOCAL+"/client-api/admin/enrollment/start").json(); check("Admin von Whitelist-IP: Vergabe startet", r.get("ok") is True, r)
-r=al.post(LOCAL+"/client-api/admin/enrollment/lookup",json={"code":"1236"}).json(); check("Vergabe: Mitglied mit Geburtsdatum gefunden", r.get("ok") and r["member"]["birthDate"].startswith("2004-02-11"), r)
-r=ad.post(LAN+"/client-api/admin/enrollment/lookup",json={"code":"1236"}).json(); check("Vergabe-Sitzung gilt nicht von anderer IP", r.get("error")=="session", r)
-al.post(LOCAL+"/client-api/admin/enrollment/stop")
+r=ad.post(LAN+"/client-api/admin/enrollment/start").json(); check("Admin ohne Geraetekonto: Passwort-Vergabe verweigert", r.get("error")=="device", r)
+r=login(LOCAL,"admin",ADMIN_PW).post(LOCAL+"/client-api/admin/enrollment/start").json(); check("Admin von localhost ohne Geraetekonto: ebenfalls verweigert", r.get("error")=="device", r)
+# Geraetehaus-Tablet: erst Geraetekonto (Vergabe erlaubt), dann Admin in derselben Sitzung
+tab=login(LAN,"tablet-gh",DEVICE_PW); login(LAN,"admin",ADMIN_PW,tab)
+r=tab.post(LAN+"/client-api/admin/enrollment/start").json(); check("Admin auf Geraetekonto mit Freigabe: Vergabe startet", r.get("ok") is True, r)
+r=tab.post(LAN+"/client-api/admin/enrollment/lookup",json={"code":"1236"}).json(); check("Vergabe: Mitglied mit Geburtsdatum gefunden", r.get("ok") and r["member"]["birthDate"].startswith("2004-02-11"), r)
+r=ad.post(LAN+"/client-api/admin/enrollment/lookup",json={"code":"1236"}).json(); check("Vergabe-Sitzung gilt nicht auf anderem Geraet", r.get("error")=="session", r)
+tab.post(LAN+"/client-api/admin/enrollment/stop")
+print("== Kiosk (Geraetekonto) ==")
+k=login(LAN,"elw1",DEVICE_PW)
+r=k.get(LAN+"/client-api/app-context").json(); check("Geraet: kein Login noetig, Geraetename", r["loginRequired"] is False and r["deviceName"]=="ELW 1", r)
+r=k.get(LAN+"/client-api/open-lists"); check("Geraet: offene Listen", r.status_code==200, r.status_code)
+r=k.get(LAN+"/client-api/admin/members"); check("Geraet: keine Verwaltung", r.status_code==401, r.status_code)
 print("\nFEHLER:", fails if fails else "keine")

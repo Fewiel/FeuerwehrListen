@@ -54,19 +54,9 @@ public static class SettingKeys
 
     // --- Zugriffsschutz ---
 
-    /// <summary>Hauptschalter: ausserhalb der vertrauenswuerdigen Netze nur noch die
-    /// freigegebenen Module fuer nicht angemeldete Besucher.</summary>
-    public const string SecurityRestrictExternal = "Security.RestrictExternal";
-
-    /// <summary>Als "lokal" geltende Netze in CIDR-Schreibweise, kommagetrennt.</summary>
-    public const string SecurityTrustedNetworks = "Security.TrustedNetworks";
-
-    /// <summary>IPs/Netze des eigenen Reverse-Proxys. NUR von diesen wird
-    /// X-Forwarded-For ausgewertet - sonst waere die Netz-Schranke faelschbar.</summary>
-    public const string SecurityTrustedProxies = "Security.TrustedProxies";
-
-    /// <summary>Module, die auch von extern ohne Login nutzbar bleiben.</summary>
-    public const string SecurityExternalModules = "Security.ExternalModules";
+    // Login ist immer Pflicht (aus jedem Netz). Die frueheren netzbasierten Einstellungen
+    // (Security.LoginRequired/LoginWhitelist/TrustedNetworks/TrustedProxies/RestrictExternal/
+    // ExternalModules) entfernt Migration 46.
 
     /// <summary>Host-Profile, ein Eintrag je Zeile: "host = modul1, modul2".</summary>
     public const string SecurityHostProfiles = "Security.HostProfiles";
@@ -74,14 +64,6 @@ public static class SettingKeys
     /// <summary>Host-Profile auch fuer angemeldete Benutzer erzwingen (Standard: nein,
     /// damit man sich nicht selbst aussperrt).</summary>
     public const string SecurityHostProfilesApplyToLoggedIn = "Security.HostProfilesApplyToLoggedIn";
-
-    /// <summary>Login-Pflicht: ohne Anmeldung ist nichts erreichbar - ausser von Adressen
-    /// der Login-Whitelist. Standard: aus.</summary>
-    public const string SecurityLoginRequired = "Security.LoginRequired";
-
-    /// <summary>IPs/Netze (CIDR, kommagetrennt), die trotz Login-Pflicht ohne Anmeldung
-    /// zugreifen duerfen (z. B. die feste IP des Feuerwehrhauses).</summary>
-    public const string SecurityLoginWhitelist = "Security.LoginWhitelist";
 
     /// <summary>Aussteller des Dienstausweises (steht auf der Karte), z. B. "Stadt Musterstadt – Der Bürgermeister".</summary>
     public const string CardIssuedBy = "Card.IssuedBy";

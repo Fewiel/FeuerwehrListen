@@ -159,7 +159,7 @@ public sealed class SelfCookieHandler : DelegatingHandler
         request.Headers.TryAddWithoutValidation("X-Fw-Internal", _secret.Value);
         if (!string.IsNullOrEmpty(_originHost))
             request.Headers.TryAddWithoutValidation("X-Fw-Host", _originHost);
-        // Echte Nutzer-IP (Login-Whitelist, Netz-Schranke) - sonst saehe der Server nur sich selbst.
+        // Echte Nutzer-IP (Login-Bremse, "zuletzt gesehen") - sonst saehe der Server nur sich selbst.
         // Im Circuit (kein HttpContext) kommt die IP aus dem versiegelten Token - erst zur
         // Sendezeit lesen, weil der HttpClient vor der Entsiegelung erzeugt sein kann.
         var clientIp = _clientIp ?? _circuit?.ClientIp;

@@ -169,6 +169,10 @@ public sealed class UserAccessService
 
     private static string CacheKey(string username) => "user-access:" + username;
 
+    /// <summary>Konten, deren Standardpasswort beim Start ersetzt wurde: alte Sitzungen ohne
+    /// Stempel werden fuer sie NICHT uebernommen (sie koennten mit "admin" entstanden sein).</summary>
+    public static readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> LegacySessionsRevoked = new(StringComparer.Ordinal);
+
     /// <summary>Claim-Name des Sicherheitsstempels im Auth-Cookie.</summary>
     public const string StampClaim = "fw_stamp";
 

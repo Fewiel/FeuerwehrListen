@@ -2,7 +2,11 @@
 
 Stand: 07.11.2026 · Status: **umgesetzt auf `feature/sso-provider` (noch nicht in master)**
 Mockups: Canvas „Digitaler Dienstausweis – Mockups“ (Reihen *Mitgliederbereich* und *Führungskreis*, Design A).
-Baut auf `LOGIN-ZUGRIFF.md` auf (Login-Pflicht, IP-Whitelist, Modulrechte).
+Baut auf `LOGIN-ZUGRIFF.md` auf (Login-Pflicht, Modulrechte).
+
+> **Stand 3.14.0:** Die IP-Whitelist gibt es nicht mehr. Wo unten vom „Whitelist-Tablet“ oder
+> „Whitelist-Gerät“ die Rede ist, gilt heute: Gerätekonto mit „Passwort-Vergabe erlaubt“; die
+> Vergabe-Sitzung ist an die Geräte-Sitzung gebunden, nicht an die IP.
 
 ---
 
@@ -62,7 +66,7 @@ Neue Tabelle `PasswordEnrollmentSession` (Vergabe-Modus): `Id, Token, AdminUserI
 
 ### 1.3 Passwort-Vergabe am Tablet
 
-1. Admin meldet sich am Whitelist-Tablet an → Verwaltung › „Passwort-Vergabe“ → „Vergabe-Modus starten“ (nur Rolle Admin **und** `IsLoginExemptIp`).
+1. Admin meldet sich am Gerätehaus-Tablet (Gerätekonto mit „Passwort-Vergabe erlaubt“) an → Verwaltung › „Passwort-Vergabe“ → „Vergabe-Modus starten“ (nur Rolle Admin **und** `IsLoginExemptIp`).
 2. Server legt `PasswordEnrollmentSession` an, Token im Cookie `fw_enroll` (HttpOnly). Der Admin bleibt angemeldet; die Seite `/passwort-vergabe` läuft im Vollbild.
 3. Mitglied gibt Mitgliedsnummer ein (oder scannt seinen Mitglieds-QR wie bei den Listen) → Anzeige Name + Lichtbild (falls vorhanden) zur Sichtprüfung durch den Admin, „Nicht ich“ bricht ab.
 4. Passwort 2× eingeben (mind. 10 Zeichen) → gespeichert, sofort nutzbar. Bildschirm springt zurück auf Schritt 1, keine Daten bleiben sichtbar.

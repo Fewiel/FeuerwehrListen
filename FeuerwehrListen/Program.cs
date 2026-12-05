@@ -75,10 +75,25 @@ builder.Services.AddAuthentication("FwCookie")
         {
             var access = ctx.HttpContext.RequestServices.GetRequiredService<FeuerwehrListen.Services.UserAccessService>();
             var info = await access.GetAsync(ctx.Principal?.Identity?.Name);
+            var stamp = ctx.Principal?.FindFirst(FeuerwehrListen.Services.UserAccessService.StampClaim)?.Value;
+            // Sitzung von vor 3.14 (ohne Stempel): NICHT abmelden - angemeldete Geraete sollen
+            // eingeloggt bleiben. Stattdessen Rollen und Stempel aus dem aktuellen Konto
+            // uebernehmen und das Cookie still erneuern.
+            if (info != null && stamp == null && ctx.Principal?.Identity is System.Security.Claims.ClaimsIdentity old
+                && !FeuerwehrListen.Services.UserAccessService.LegacySessionsRevoked.ContainsKey(old.Name ?? ""))
+            {
+                var claims = old.Claims.Where(c => c.Type != System.Security.Claims.ClaimTypes.Role).ToList();
+                claims.AddRange(info.Roles.Select(r => new System.Security.Claims.Claim(System.Security.Claims.ClaimTypes.Role, r)));
+                claims.Add(new System.Security.Claims.Claim(FeuerwehrListen.Services.UserAccessService.StampClaim, info.Stamp));
+                ctx.ReplacePrincipal(new System.Security.Claims.ClaimsPrincipal(
+                    new System.Security.Claims.ClaimsIdentity(claims, "FwCookie", System.Security.Claims.ClaimTypes.Name, System.Security.Claims.ClaimTypes.Role)));
+                ctx.ShouldRenew = true;
+                return;
+            }
             // Sicherheitsstempel: Passwort-, Rollen-, Listen-Zugriffs- oder Verknuepfungs-
             // aenderung beendet bestehende Sitzungen sofort (sonst bliebe ein herabgestufter
             // Admin bis zu 30 Tage Admin, ein gestohlenes Cookie ueberlebte den Passwortwechsel).
-            if (info == null || ctx.Principal?.FindFirst(FeuerwehrListen.Services.UserAccessService.StampClaim)?.Value != info.Stamp)
+            if (info == null || stamp != info.Stamp)
             {
                 ctx.RejectPrincipal();
                 await ctx.HttpContext.SignOutAsync("FwCookie");
@@ -266,8 +281,8 @@ builder.Services.AddScoped<HttpClient>(sp =>
         catch { /* ausserhalb eines Circuits nicht verfuegbar */ }
     }
 
-    // Echte Nutzer-IP fuer Login-Whitelist und Netz-Schranke: Self-Calls kommen technisch vom
-    // Server selbst, die IP des Nutzers geht daher als X-Fw-Client-Ip mit.
+    // Echte Nutzer-IP fuer die Login-Bremse: Self-Calls kommen technisch vom Server selbst,
+    // die IP des Nutzers geht daher als X-Fw-Client-Ip mit.
     string? clientIp = ctx != null ? sp.GetRequiredService<FeuerwehrListen.Services.NetworkAccessService>().GetClientIp(ctx)?.ToString() : null;
     var handler = new FeuerwehrListen.Services.SelfCookieHandler(accessor, authState, secret, target, originHost, clientIp,
         sp.GetService<FeuerwehrListen.Services.CircuitClientInfo>())
@@ -324,6 +339,7 @@ using (var scope = app.Services.CreateScope())
         {
             var pw = FeuerwehrListen.Services.PasswordHasher.Generate();
             u.PasswordHash = FeuerwehrListen.Services.PasswordHasher.Hash(pw);
+            FeuerwehrListen.Services.UserAccessService.LegacySessionsRevoked[u.Username] = true;
             changed = true;
             Console.WriteLine("============================================================");
             Console.WriteLine($" SICHERHEIT: Konto '{u.Username}' hatte das Standardpasswort.");
@@ -383,18 +399,6 @@ if (!app.Environment.IsDevelopment())
 {
     app.UseHttpsRedirection();
 }
-// Hinter einem TLS-Reverse-Proxy sieht die App nur http. Kommt die Anfrage von einem
-// hinterlegten Proxy (Security.TrustedProxies) mit X-Forwarded-Proto: https, gilt sie als
-// HTTPS - dann bekommen Auth- und Geraete-Cookies das Secure-Flag.
-app.Use(async (ctx, next) =>
-{
-    if (!ctx.Request.IsHttps
-        && string.Equals(ctx.Request.Headers["X-Forwarded-Proto"].ToString().Split(',')[0].Trim(), "https", StringComparison.OrdinalIgnoreCase)
-        && ctx.RequestServices.GetRequiredService<FeuerwehrListen.Services.NetworkAccessService>().IsFromTrustedProxy(ctx))
-        ctx.Request.Scheme = "https";
-    await next();
-});
-
 // Sicherheits-Header fuer alle Antworten. Bewusst ohne script-src: die App braucht
 // Inline-Skripte und WebAssembly; die Regeln hier verhindern Einbetten, MIME-Raten und Plugins.
 app.Use(async (ctx, next) =>
@@ -473,8 +477,8 @@ app.Use(async (ctx, next) =>
     {
         // NUR mit Benutzernamen eine Identity bauen. Ein ClaimsIdentity mit gesetztem
         // authenticationType gilt sonst auch ohne Namen als angemeldet - und weil das
-        // interne Kennzeichen bei JEDEM Self-Call mitgeht (auch fuer Gaeste), waeren
-        // damit Netz-Schranke und Host-Profile ausgehebelt.
+        // interne Kennzeichen bei JEDEM Self-Call mitgeht (auch fuer nicht Angemeldete), waere
+        // damit die Login-Pflicht ausgehebelt.
         var internalUser = ctx.Request.Headers["X-Fw-User"].ToString();
         // Rollen NICHT aus dem Header uebernehmen, sondern aus dem aktuellen Konto ableiten:
         // ein Circuit lebt Stunden, eine Herabstufung muss trotzdem sofort greifen.
@@ -503,9 +507,8 @@ app.Use(async (ctx, next) =>
 
 app.UseAuthorization();
 
-// Zugriffsschranke: Host-Profile (z. B. wachen.example.de zeigt nur Wachen) und die
-// Netz-Schranke (ausserhalb der lokalen Netze nur freigegebene Module fuer Gaeste).
-// Bewusst NACH der Authentifizierung, damit angemeldete Benutzer erkannt werden.
+// Zugriffsschranke: Login-Pflicht, Host-Profile (z. B. wachen.example.de zeigt nur Wachen)
+// und Modulrechte. Bewusst NACH der Authentifizierung, damit Angemeldete erkannt werden.
 // /client-api/approve bleibt immer offen - der Link geht per Mail nach draussen.
 app.Use(async (ctx, next) =>
 {
@@ -518,10 +521,10 @@ app.Use(async (ctx, next) =>
     var isPageNavigation = HttpMethods.IsGet(ctx.Request.Method)
         && ctx.Request.Headers.Accept.ToString().Contains("text/html", StringComparison.OrdinalIgnoreCase);
 
-    // Login-Pflicht (Einstellung Security.LoginRequired): ohne Anmeldung und ausserhalb der
-    // IP-Whitelist nur die Anmeldung selbst. API-Aufrufe bekommen 401, Seitenaufrufe landen
-    // auf dem Login. Andere Anfragen (Skripte, Styles, Framework) laufen weiter - sie
-    // enthalten keine Daten, und alle Daten kommen ueber die hier gesperrte /client-api.
+    // Login-Pflicht - immer, aus jedem Netz: ohne Anmeldung (Benutzer/Mitglied oder
+    // Geraetekonto) nur die ausdruecklich oeffentlichen Wege. API-Aufrufe bekommen 401,
+    // Seitenaufrufe landen auf dem Login. Andere Anfragen (Skripte, Styles, Framework) laufen
+    // weiter - sie enthalten keine Daten, und alle Daten kommen ueber die hier gesperrte /client-api.
     if (gate.IsLoginRequired(ctx) && !FeuerwehrListen.Services.NetworkAccessService.IsLoginGateExemptPath(path))
     {
         if (path.StartsWithSegments("/client-api") || path.StartsWithSegments("/token"))
@@ -557,8 +560,8 @@ app.Use(async (ctx, next) =>
     }
 
     // Seiten, fuer die ein ANGEMELDETER Benutzer kein Recht hat, auch bei direkter URL-Eingabe
-    // sperren (zur Uebersicht). Gaeste behalten das bisherige Verhalten: die Seite laedt und
-    // meldet "nicht verfuegbar", weil die Daten-Endpoints gesperrt sind.
+    // sperren (zur Uebersicht). Geraetekonten: die Seite laedt und meldet "nicht verfuegbar",
+    // weil die Daten-Endpoints gesperrt sind.
     if (isPageNavigation && (ctx.User.Identity?.IsAuthenticated ?? false))
     {
         var pageModule = FeuerwehrListen.Services.NetworkAccessService.ModuleForPagePath(path);
@@ -625,7 +628,7 @@ app.Use(async (ctx, next) =>
                 {
                     error = "module_blocked",
                     module,
-                    message = "Dieser Bereich ist von hier aus nicht verfuegbar. Bitte im Feuerwehrnetz oeffnen oder anmelden."
+                    message = "Dieser Bereich ist fuer dieses Konto bzw. ueber diese Adresse nicht freigegeben."
                 });
                 return;
             }
@@ -826,7 +829,7 @@ app.MapGet("/client-api/app-context", (HttpContext http, SettingsService setting
         var v = settings.GetSetting(key);
         return string.IsNullOrWhiteSpace(v) ? null : v;
     }
-    // Die effektiv erlaubten Module melden (Host-Profil + Netz-Schranke), damit die
+    // Die effektiv erlaubten Module melden (Host-Profil + Rechte), damit die
     // Oberflaeche nichts anbietet, was der Server anschliessend mit 403 ablehnt.
     var allowed = access.GetAllowedModules(http);
     return Results.Json(new
@@ -847,11 +850,11 @@ app.MapGet("/client-api/app-context", (HttpContext http, SettingsService setting
             // Listen & Daten (abgeschlossene Listen, Archiv) - nur mit Vollzugang.
             fullAccess = access.HasFullUserAccess(http)
         },
-        // Login-Pflicht greift fuer diesen Besucher (nicht angemeldet, nicht auf der Whitelist, kein Geraet).
+        // Login-Pflicht greift fuer diesen Besucher (weder angemeldet noch Geraetekonto).
         loginRequired = access.IsLoginRequired(http),
         // Geraetekonto (ELW, KdoW, Geraetehaus-Tablet) - zeigt die Oberflaeche den Geraetenamen.
         deviceName = access.GetDevice(http)?.Name,
-        // Einheiten-Namen erst nach Anmeldung bzw. von der Whitelist - sonst nichts Internes verraten.
+        // Einheiten-Namen erst nach Anmeldung - sonst nichts Internes verraten.
         unitLabels = access.IsLoginRequired(http) ? Array.Empty<object>()
             : Enumerable.Range(1, 9).Select(i => (object)new { number = i, label = settings.GetUnitLabel(i) })
     });
@@ -869,10 +872,7 @@ app.MapPost("/client-api/auth/login", async (HttpContext http, UserRepository us
     var ip = access.GetClientIp(http)?.ToString();
 
     // Bremse gegen Durchprobieren: Konto oder IP gesperrt -> gar nicht erst pruefen.
-    // Von der Login-Whitelist (Geraetehaus) zaehlt nur die IP-Sperre - sonst koennte jeder
-    // von aussen mit zehn Fehlversuchen das Admin-Konto fuer alle aussperren.
-    var lockedUntil = access.IsLoginExemptIp(http) ? throttle.LockedUntilIp(ip) : throttle.LockedUntil(name, ip);
-    if (lockedUntil is DateTime locked)
+    if (throttle.LockedUntil(name, ip) is DateTime locked)
         return Results.Json(new { ok = false, error = "locked", until = locked }, statusCode: 429);
 
     async Task<IResult> Fail()
@@ -1218,7 +1218,7 @@ app.MapGet("/sso/userinfo", async (HttpContext ctx, UserRepository users, SsoTok
 // Token (Cookie-Auth reicht) und liefern das PDF INLINE (Results.File ohne Dateiname ->
 // Content-Disposition: inline), sodass die Seite es direkt in der Klick-Geste oeffnen kann.
 // Der externe /api/export-Weg (Token + Content-Disposition:attachment) bleibt unveraendert.
-// PDF-Downloads fuer Anwesenheit/Einsatz/Einsatzbericht bewusst OHNE Login (Kiosk-Wunsch).
+// PDF-Downloads fuer Anwesenheit/Einsatz/Einsatzbericht auch fuer Geraetekonten (Kiosk).
 // Mitglieder-/Statistik-PDF bleiben Admin (personenbezogene Gesamtlisten).
 app.MapGet("/client-api/export/attendance/{id:int}/pdf", async (int id, HttpContext http, AttendanceListRepository lists, PdfExportService pdf) =>
     ListGate.Allowed(http, await lists.GetByIdAsync(id)) ? Results.File(await pdf.ExportAttendanceListAsync(id), "application/pdf") : Results.NotFound());
@@ -1325,49 +1325,6 @@ admin.MapPut("/vehicles/{id:int}", async (int id, VehicleRepository repo, Vehicl
     v.ShowInOperations = r.ShowInOperations; v.IsBookable = r.IsBookable; v.RequiresApproval = r.RequiresApproval;
     v.ApproverEmails = string.IsNullOrWhiteSpace(r.ApproverEmails) ? null : r.ApproverEmails.Trim();
     await repo.UpdateAsync(v); return Results.Ok();
-});
-
-// --- Zugriffsschutz-Diagnose ---
-// Zeigt fuer DIESEN Aufruf, was die App tatsaechlich sieht. Gedacht fuer die
-// Einrichtung hinter einem Reverse-Proxy: dort ist die haeufigste Fehlerquelle,
-// dass die Proxy-Adresse nicht stimmt oder der Host-Header nicht durchgereicht wird.
-admin.MapGet("/access-check", (HttpContext http, NetworkAccessService access, SettingsService settings) =>
-{
-    var remote = http.Connection.RemoteIpAddress;
-    var clientIp = access.GetClientIp(http);
-    var host = http.Request.Host.Value ?? "";
-    var profile = access.GetHostProfile(host);
-    var allowed = access.GetAllowedModules(http);
-
-    return Results.Json(new
-    {
-        host,
-        remoteIp = remote?.ToString(),
-        forwardedFor = http.Request.Headers["X-Forwarded-For"].ToString(),
-        forwardedProto = http.Request.Headers["X-Forwarded-Proto"].ToString(),
-        // Wird X-Forwarded-For ueberhaupt beruecksichtigt? Nur wenn der direkte
-        // Absender als Proxy hinterlegt ist.
-        proxyRecognised = remote != null && clientIp != null && !clientIp.Equals(remote),
-        clientIp = clientIp?.ToString(),
-        isTrustedNetwork = access.IsTrustedNetwork(http),
-        // Weiterleitungs-Header von einer Adresse, die nicht als Proxy hinterlegt ist ->
-        // Adresse des Nutzers unbekannt, Anfrage gilt als extern. Proxy unter
-        // "Adressen des Reverse-Proxys" eintragen.
-        untrustedProxyDetected = access.HasUntrustedForwarding(http),
-        restrictExternal = (settings.GetSetting(SettingKeys.SecurityRestrictExternal) ?? "").Equals("true", StringComparison.OrdinalIgnoreCase),
-        hostProfileFound = profile != null,
-        hostProfileModules = profile?.OrderBy(x => x).ToArray() ?? Array.Empty<string>(),
-        approveOnlyHost = access.IsApproveOnlyHost(http),
-        allowedModules = allowed.OrderBy(x => x).ToArray(),
-        authenticated = http.User.Identity?.IsAuthenticated ?? false,
-        loginGateEnabled = access.IsLoginGateEnabled(),
-        isLoginExemptIp = access.IsLoginExemptIp(http),
-        deviceName = access.GetDevice(http)?.Name,
-        configuredTrustedProxies = settings.GetSetting(SettingKeys.SecurityTrustedProxies) ?? "",
-        configuredTrustedNetworks = string.IsNullOrWhiteSpace(settings.GetSetting(SettingKeys.SecurityTrustedNetworks))
-            ? NetworkAccessService.DefaultTrustedNetworks + "  (Standard)"
-            : settings.GetSetting(SettingKeys.SecurityTrustedNetworks)!
-    });
 });
 
 // --- Raeume ---
@@ -2073,7 +2030,7 @@ app.MapPost("/client-api/attendance/{id:int}/add", async (int id, HttpContext ht
         // Dienstausweis-QR (Mitgliederbereich) wie ein Mitglieds-Code akzeptieren.
         member ??= await memberRepo.GetByCardCodeAsync(input);
         if (member == null && int.TryParse(input, out _)) member = await memberRepo.GetByMemberNumberAsync(input);
-        if (member == null && http.RequestServices.GetRequiredService<NetworkAccessService>().MayLookupMembersByName(http))
+        if (member == null)
         {
             var found = await memberRepo.SearchAsync(input);
             if (found.Count == 1) member = found[0];
@@ -2220,7 +2177,7 @@ app.MapGet("/client-api/operation/{id:int}/report", async (int id, HttpContext h
         gesamtStaerke = gesamt,
         nextcloud = new { configured = nc.IsConfigured, folder = nc.IsConfigured ? nc.BuildOperationFolder(list.AlertTime.Year, list.OperationNumber) : "" }
     });
-}).DisableAntiforgery(); // Einsatzbericht bewusst ohne Login (Kiosk-Wunsch)
+}).DisableAntiforgery(); // Einsatzbericht auch fuer Geraetekonten (Kiosk)
 
 // Einsatzbericht: speichern (Report + externe Kräfte + Mittel + Fahrzeug-Stärken)
 app.MapPost("/client-api/operation/{id:int}/report", async (int id, HttpContext http, OperationListRepository opRepo, OperationReportRepository repo, ReportSaveRequest req) =>
@@ -2250,7 +2207,7 @@ app.MapPost("/client-api/operation/{id:int}/report", async (int id, HttpContext 
     await repo.ReplaceMittelAsync(existing.Id, (req.Mittel ?? new()).Select(m => new OperationReportMittel { Name = m.Name, Anzahl = m.Anzahl, Dauer = m.Dauer, IsCustom = m.IsCustom }));
     await repo.ReplaceVehicleStrengthsAsync(existing.Id, (req.VehicleStrengths ?? new()).Select(v => new OperationReportVehicleStrength { VehicleName = v.VehicleName, Staerke = v.Staerke }));
     return Results.Ok();
-}).DisableAntiforgery(); // Einsatzbericht bewusst ohne Login (Kiosk-Wunsch)
+}).DisableAntiforgery(); // Einsatzbericht auch fuer Geraetekonten (Kiosk)
 
 // B8: Gesamtstaerke live neu berechnen. Nimmt die aktuellen (noch ungespeicherten) externen
 // Kraefte + Fahrzeug-Staerken aus dem Body; die gescannten Einsatz-Eintraege + funcMap holt der
@@ -2266,7 +2223,7 @@ app.MapPost("/client-api/operation/{id:int}/report/strength", async (int id, Htt
         (req.VehicleStrengths ?? new()).Select(v => (v.VehicleName, v.Staerke)),
         (req.ExternalForces ?? new()).Select(e => e.Staerke));
     return Results.Json(new { gesamt });
-}).DisableAntiforgery(); // Einsatzbericht bewusst ohne Login (Kiosk-Wunsch)
+}).DisableAntiforgery(); // Einsatzbericht auch fuer Geraetekonten (Kiosk)
 
 // Einsatzbericht: Bildanzahl (Nextcloud)
 app.MapGet("/client-api/operation/{id:int}/report/image-count", async (int id, HttpContext http, OperationListRepository opRepo, NextcloudService nc) =>
@@ -2276,7 +2233,7 @@ app.MapGet("/client-api/operation/{id:int}/report/image-count", async (int id, H
     var folder = nc.BuildOperationFolder(list.AlertTime.Year, list.OperationNumber);
     var count = await nc.CountFilesAsync(folder);
     return Results.Json(new { count = count >= 0 ? count : 0 });
-}).DisableAntiforgery(); // Einsatzbericht bewusst ohne Login (Kiosk-Wunsch)
+}).DisableAntiforgery(); // Einsatzbericht auch fuer Geraetekonten (Kiosk)
 
 // Einsatzbericht: Bilder hochladen (Nextcloud)
 app.MapPost("/client-api/operation/{id:int}/report/images", async (int id, HttpRequest http, OperationListRepository opRepo, NextcloudService nc) =>
@@ -2302,10 +2259,10 @@ app.MapPost("/client-api/operation/{id:int}/report/images", async (int id, HttpR
     }
     var count = await nc.CountFilesAsync(folder);
     return Results.Json(new { ok, skipped, errors, count = count >= 0 ? count : ok });
-}).DisableAntiforgery(); // Einsatzbericht bewusst ohne Login (Kiosk-Wunsch)
+}).DisableAntiforgery(); // Einsatzbericht auch fuer Geraetekonten (Kiosk)
 
 // Einsatzbericht: vorhandene Bilder auflisten / anzeigen / loeschen (Nextcloud).
-// Wie der Upload bewusst ohne Login (Kiosk-Wunsch); Dateinamen werden gegen den Ordnerinhalt geprueft.
+// Wie der Upload auch fuer Geraetekonten (Kiosk); Dateinamen werden gegen den Ordnerinhalt geprueft.
 app.MapGet("/client-api/operation/{id:int}/report/images", async (int id, HttpContext http, OperationListRepository opRepo, NextcloudService nc) =>
 {
     var list = await opRepo.GetByIdAsync(id);
@@ -2406,8 +2363,8 @@ app.MapDelete("/client-api/operation/{id:int}/entry/{entryId:int}", async (int i
     .RequireAuthorization("Staff").DisableAntiforgery();
 
 // Mitglied fuer Einsatz-Eintrag aufloesen (danach waehlt der Client Fahrzeug + Funktionen)
-// Bewusst anonym fuer Kiosk-LAN; bei oeffentlicher Erreichbarkeit absichern (DSGVO).
-app.MapPost("/client-api/operation/{id:int}/resolve", async (int id, HttpContext http, NetworkAccessService access, MemberRepository memberRepo, OperationResolveRequest req) =>
+// Ohne Benutzer-Login nutzbar fuer Geraetekonten (Kiosk); Anonyme stoppt die Login-Pflicht.
+app.MapPost("/client-api/operation/{id:int}/resolve", async (int id, MemberRepository memberRepo, OperationResolveRequest req) =>
 {
     var input = (req.Code ?? "").Trim();
     if (input.Length == 0) return Results.Json(new { status = "notfound" });
@@ -2421,7 +2378,7 @@ app.MapPost("/client-api/operation/{id:int}/resolve", async (int id, HttpContext
     // Dienstausweis-QR (Mitgliederbereich) wie ein Mitglieds-Code akzeptieren.
         member ??= await memberRepo.GetByCardCodeAsync(input);
         if (member == null && int.TryParse(input, out _)) member = await memberRepo.GetByMemberNumberAsync(input);
-    if (member == null && access.MayLookupMembersByName(http))
+    if (member == null)
     {
         var found = await memberRepo.SearchAsync(input);
         if (found.Count == 1) member = found[0];
@@ -2447,7 +2404,7 @@ app.MapPost("/client-api/operation/{id:int}/add", async (int id, HttpContext htt
         return Results.Json(new { status = "duplicate", name = $"{member.FirstName} {member.LastName}" });
 
     // Serverseitig pruefen, dass das Fahrzeug ueberhaupt einsatz-tauglich ist. Ein reines
-    // Ausblenden im GET reicht nicht - der Endpoint ist anonym und direkt aufrufbar.
+    // Ausblenden im GET reicht nicht - der Endpoint ist auch fuer Geraetekonten direkt aufrufbar.
     var vehicleName = "Ohne Fahrzeug";
     if (!req.NoVehicle && req.VehicleId is int vid)
     {
@@ -2549,15 +2506,13 @@ app.MapPost("/client-api/defects/{id:int}/note", async (int id, DefectRepository
     return Results.Json(new { status = "ok" });
 }).DisableAntiforgery();
 
-// B18: Mitglieder-Namenssuche fuer den Maengel-Flow (Melden UND Status). Das Melden ist bewusst
-// anonym (Kiosk, keine Anmeldung), daher ist auch diese Suche anonym - analog zur bestehenden
-// anonymen Mitglieds-Aufloesung (z. B. /client-api/operation/{id}/resolve). Es werden nur wenige
-// Treffer (max 8) mit begrenzten Feldern (id, name, number) zurueckgegeben.
-app.MapGet("/client-api/members/search", async (HttpContext http, NetworkAccessService access, MemberRepository repo, string? q) =>
+// B18: Mitglieder-Namenssuche (Maengel, Buchen, Wachen). Auch fuer Geraetekonten (Kiosk) ohne
+// Benutzer-Login; nicht Angemeldete stoppt die Login-Pflicht. Nur wenige Treffer (max 8) mit
+// begrenzten Feldern (id, name, number).
+app.MapGet("/client-api/members/search", async (MemberRepository repo, string? q) =>
 {
     var term = (q ?? "").Trim();
-    // Anonyme Besucher von aussen: keine Namenssuche (sonst Mitgliederliste abfragbar).
-    if (term.Length < 2 || !access.MayLookupMembersByName(http)) return Results.Json(Array.Empty<object>());
+    if (term.Length < 2) return Results.Json(Array.Empty<object>());
     var found = await repo.SearchAsync(term, 8);
     return Results.Json(found.Select(m => new { id = m.Id, name = $"{m.FirstName} {m.LastName}", number = m.MemberNumber }));
 }).DisableAntiforgery();
@@ -2640,8 +2595,8 @@ admin.MapPost("/firesafetywatches", async (FireSafetyWatchRepository repo, Vehic
 });
 
 // ===================== Kalender =====================
-// Lesen ist bewusst anonym (wie die uebrigen Listen, Kiosk-Betrieb). Buchen ebenfalls,
-// aber mit Pflicht-Identifikation (Name oder Mitgliedsnummer) - analog "Mangel melden".
+// Lesen und Buchen auch fuer Geraetekonten (Kiosk) ohne Benutzer-Login, Buchen mit
+// Pflicht-Identifikation (Name oder Mitgliedsnummer) - analog "Mangel melden".
 // Aendern/Stornieren/Loeschen verlangt Login, genau wie beim Loeschen von Listeneintraegen.
 
 app.MapGet("/client-api/calendar", async (DateTime? from, DateTime? to, HttpContext http, UserAccessService ua,
@@ -2808,7 +2763,7 @@ app.MapGet("/client-api/calendar/events/{id:int}", async (int id, HttpContext ht
     });
 });
 
-// Buchbare Ressourcen fuer das Buchungsformular (anonym, damit auch ohne Login buchbar).
+// Buchbare Ressourcen fuer das Buchungsformular (auch fuer Geraetekonten).
 app.MapGet("/client-api/calendar/resources", async (VehicleRepository vRepo, RoomRepository rRepo) =>
 {
     var vehicles = await vRepo.GetBookableAsync();
@@ -2930,7 +2885,7 @@ app.MapPost("/client-api/calendar/events", async (HttpContext http, CalendarEven
     };
 }).DisableAntiforgery();
 
-// Stornieren/Loeschen: angemeldet (anonym anlegen ja, fremde Termine entfernen nein).
+// Stornieren/Loeschen: Benutzer-Login (Geraet anlegen ja, fremde Termine entfernen nein).
 listMgmt.MapPost("/calendar/events/{id:int}/cancel", async (int id, HttpContext http, UserAccessService ua, CalendarRepository repo) =>
 {
     var e = await repo.GetEventAsync(id); if (e == null) return Results.NotFound();
@@ -3322,7 +3277,7 @@ app.MapGet("/client-api/keywords", async (KeywordRepository kw) =>
     Results.Json((await kw.GetAllAsync()).Select(k => new { name = k.Name, description = k.Description })));
 
 // Anwesenheitsliste anlegen
-// Bewusst anonym fuer Kiosk-LAN; bei oeffentlicher Erreichbarkeit absichern (DSGVO).
+// Ohne Benutzer-Login nutzbar fuer Geraetekonten (Kiosk); Anonyme stoppt die Login-Pflicht.
 app.MapPost("/client-api/attendance/create", async (AttendanceListRepository repo, CreateAttendanceRequest req) =>
 {
     if (string.IsNullOrWhiteSpace(req.Title) || string.IsNullOrWhiteSpace(req.Unit)) return Results.BadRequest();
@@ -3339,7 +3294,7 @@ app.MapPost("/client-api/attendance/create", async (AttendanceListRepository rep
 }).DisableAntiforgery();
 
 // Einsatzliste anlegen (Stichwort anlegen falls neu)
-// Bewusst anonym fuer Kiosk-LAN; bei oeffentlicher Erreichbarkeit absichern (DSGVO).
+// Ohne Benutzer-Login nutzbar fuer Geraetekonten (Kiosk); Anonyme stoppt die Login-Pflicht.
 app.MapPost("/client-api/operation/create", async (OperationListRepository repo, KeywordRepository kw, CreateOperationRequest req) =>
 {
     if (string.IsNullOrWhiteSpace(req.OperationNumber) || string.IsNullOrWhiteSpace(req.Keyword)) return Results.BadRequest();
@@ -3400,7 +3355,7 @@ app.MapGet("/client-api/operations/recent", async (OperationListRepository opRep
 });
 
 // Feedback absenden (wie bisher: an in den Settings hinterlegte Empfaenger).
-// Bewusst anonym fuer Kiosk-LAN; bei oeffentlicher Erreichbarkeit absichern (DSGVO).
+// Ohne Benutzer-Login nutzbar fuer Geraetekonten (Kiosk); Anonyme stoppt die Login-Pflicht.
 app.MapPost("/client-api/feedback", async (OperationListRepository opRepo, FeedbackService feedback, FeedbackRequest req) =>
 {
     var op = await opRepo.GetByIdAsync(req.OperationId);
@@ -3461,17 +3416,14 @@ static async Task<IResult> FswRegisterAsync(FireSafetyWatch? watch, HttpContext 
     if (!(await reqRepo.GetByWatchIdAsync(watch.Id)).Any(r => r.Id == req.RequirementId)) return Results.BadRequest();
 
     Member? member = null;
-    // Auswahl per interner Id nur, wo auch die Namenssuche erlaubt ist (sonst liessen sich
-    // Namen per fortlaufender Id abfragen). Von aussen: Mitgliedsnummer oder Dienstausweis-QR.
-    var mayLookup = http.RequestServices.GetRequiredService<NetworkAccessService>().MayLookupMembersByName(http);
-    if (req.MemberId is int mid) member = mayLookup ? await memberRepo.GetByIdAsync(mid) : null;
+    if (req.MemberId is int mid) member = await memberRepo.GetByIdAsync(mid);
     else if (!string.IsNullOrWhiteSpace(req.Code))
     {
         var input = req.Code.Trim();
         // Dienstausweis-QR (Mitgliederbereich) wie ein Mitglieds-Code akzeptieren.
         member ??= await memberRepo.GetByCardCodeAsync(input);
         if (member == null && int.TryParse(input, out _)) member = await memberRepo.GetByMemberNumberAsync(input);
-        if (member == null && mayLookup)
+        if (member == null)
         {
             var found = await memberRepo.SearchAsync(input);
             if (found.Count == 1) member = found[0];

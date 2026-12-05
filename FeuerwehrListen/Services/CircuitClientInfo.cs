@@ -3,9 +3,9 @@ using Microsoft.AspNetCore.DataProtection;
 namespace FeuerwehrListen.Services;
 
 /// <summary>
-/// Client-IP des Nutzers fuer den Blazor-SERVER-Modus (Alt-Geraete). Im laufenden Circuit
-/// gibt es keinen HttpContext - die Self-Calls kaemen sonst "vom Server selbst" und die
-/// Login-Whitelist koennte nicht greifen (Kiosk im Geraetehaus waere gesperrt; fail-closed).
+/// Client-IP und Geraete-Cookie fuer den Blazor-SERVER-Modus (Alt-Geraete). Im laufenden Circuit
+/// gibt es keinen HttpContext - die Self-Calls kaemen sonst "vom Server selbst": das
+/// Geraetekonto waere unbekannt (Kiosk gesperrt) und die Login-Bremse zaehlte alle zusammen.
 ///
 /// Die IP wird beim ersten HTTP-Request (App.razor) mit Data Protection versiegelt als
 /// Komponenten-Parameter mitgegeben und im Circuit wieder entsiegelt. Der Client kann den

@@ -1,48 +1,38 @@
-# Login-Pflicht, IP-Whitelist und Benutzerrechte
+# Login-Pflicht, Gerätekonten und Benutzerrechte
 
-Ersetzt den Passwortschutz im Reverse-Proxy durch einen eigenen Login im Tool.
-**Standardmäßig ausgeschaltet** – vorbereitet, aber ohne Wirkung, bis es in den
-Einstellungen aktiviert wird.
+## Login-Pflicht – immer, aus jedem Netz
 
-## Login-Pflicht
+Ohne Anmeldung ist nichts erreichbar – auch nicht im Feuerwehrhaus. Es gibt **keine**
+IP-Whitelist, keine „vertrauenswürdigen Netze“ und keine Proxy-Auswertung mehr (entfernt in
+3.14.0, Migration 46 löscht die alten Einstellungen). Angemeldet ist:
 
-*Verwaltung → Einstellungen → Zugriffsschutz*
+* ein **Benutzer** oder **Mitglied** (Cookie `fw_auth`, 30 Tage, gleitend), oder
+* ein **Gerätekonto** (Cookie `fw_device`, 2 Jahre) – so bleiben Kiosk-Geräte dauerhaft angemeldet.
 
-| Einstellung | Schlüssel | Bedeutung |
-|---|---|---|
-| Login-Pflicht aktivieren | `Security.LoginRequired` | `true` = ohne Anmeldung ist nichts erreichbar |
-| IP-Whitelist (ohne Login) | `Security.LoginWhitelist` | IPs/CIDR-Netze, kommagetrennt, die ohne Anmeldung zugreifen dürfen |
-
-Ist die Login-Pflicht an und kommt die Anfrage **nicht** von einer Whitelist-Adresse oder
-einem Gerätekonto (s. u.):
+Ohne Anmeldung:
 
 * Seitenaufrufe werden nach `/login?returnUrl=…` umgeleitet,
 * `/client-api/*` antwortet mit `401 {"error":"login_required"}`,
 * das Menü zeigt nur noch den Login.
 
-Immer offen bleiben: `/login`, die Anmelde-Endpunkte (`/client-api/auth/login|qr|complete|logout|me`),
-`/client-api/app-context` (ohne Einheiten-Namen), Freigabe-Links (`/approve/…`), die öffentliche
-Ausweisprüfung (`/ausweis/{id}`, `/client-api/card-check/*` – nur Lichtbild + gültig/ungültig),
-der SSO-Provider (`/sso/*`, leitet selbst zum Login), die externe API (`/api/*`, eigener API-Key)
-sowie das Blazor-Framework und statische Dateien (enthalten keine Daten).
+Ausdrücklich öffentlich (`NetworkAccessService.IsLoginGateExemptPath`): `/login`, die
+Anmelde-Endpunkte (`/client-api/auth/login|qr|complete|logout|logout-redirect|me`),
+`/client-api/app-context` (ohne Module und Einheiten-Namen), die **Dienstausweis-Prüfung**
+(`/ausweis/{id}`, `/client-api/card-check/*` – nur Lichtbild + gültig/ungültig), Freigabe-Links
+(`/approve/…`, `/nur-freigabe`), der SSO-Provider (`/sso/*`, leitet selbst zum Login), die externe
+API (`/api/*`, eigener API-Key) sowie Blazor-Framework und statische Dateien (enthalten keine Daten).
 
 Jede andere Seiten-Route leitet zum Login um – unabhängig vom `Accept`-Header.
 
-Von einer Whitelist-Adresse verhält sich das Tool wie bisher (Gäste ohne Login,
-Netz-Schranke und Host-Profile wirken weiter).
-
-**Server-Modus (alte Geräte, SignalR):** Im laufenden Circuit gibt es keinen HttpContext.
-Die Client-IP wird deshalb beim ersten Seitenaufruf mit Data Protection versiegelt als
-Komponenten-Parameter mitgegeben (`CircuitClientContext`) und im Circuit wieder entsiegelt –
-der Browser kann den Wert nicht fälschen. Fehlt sie, gilt der Self-Call als „nicht von der
-Whitelist“ (fail-closed).
-
-**Client-Adresse:** Gewertet wird die direkte Verbindungsadresse. Nur wenn ein
-Reverse-Proxy unter „Adressen des Reverse-Proxys“ eingetragen ist, wird
-`X-Forwarded-For` ausgewertet. Die Diagnose „Zugriff prüfen“ zeigt, welche Adresse
-die App sieht und ob sie auf der Whitelist steht. Im Server-Modus (Alt-Geräte) reicht
-der Server die Nutzer-IP intern als `X-Fw-Client-Ip` durch (nur zusammen mit dem
+**Server-Modus (alte Geräte, SignalR):** Im laufenden Circuit gibt es keinen HttpContext. Das
+Geräte-Cookie und die Client-IP werden deshalb beim ersten Seitenaufruf mit Data Protection
+versiegelt als Komponenten-Parameter mitgegeben (`CircuitClientContext`) und im Circuit wieder
+entsiegelt – der Browser kann die Werte nicht fälschen. Die Self-Calls gehen immer an die feste
+interne Adresse und reichen sie als `X-Fw-Device`/`X-Fw-Client-Ip` weiter (nur zusammen mit dem
 prozess-geheimen `X-Fw-Internal` gültig).
+
+**Client-Adresse:** Gewertet wird die direkte Verbindungsadresse – nur für die Login-Bremse und
+„zuletzt gesehen“ bei Geräten, nie für Zugriffsentscheidungen.
 
 ## Login-Bremse (Brute-Force-Schutz)
 
@@ -67,17 +57,16 @@ Zähler liegen im Speicher (Neustart löscht sie) – als Bremse ausreichend.
 
 *Verwaltung → Benutzer → Rolle „Gerät“*
 
-Für Geräte, die ohne Login auf die Oberfläche sollen, deren IP aber wechselt (LTE-Router im
-ELW/KdoW, Tablet im WLAN). Ablauf:
+Für Kiosk-Geräte, die ohne persönlichen Login auf die Oberfläche sollen (ELW/KdoW, Tablets im
+Gerätehaus). Das ist der **einzige** Weg zur Kiosk-Ansicht. Ablauf:
 
 1. Gerätekonto anlegen (`elw1`, `tablet-gh` …), Bereiche wählen (Anwesenheit, Einsatz, Wachen,
    Mängel, Kalender), optional „Passwort-Vergabe erlaubt“ (nur Gerätehaus-Tablet). Langes
    generiertes Passwort, nur der Admin kennt es.
 2. Auf dem Gerät einmal über die normale Login-Seite mit dem Gerätekonto anmelden. Der Server
    setzt ein eigenes Cookie `fw_device` (2 Jahre, HttpOnly) – **kein** Benutzer-Cookie.
-3. Das Gerät gilt ab dann als vertrauenswürdig wie im Feuerwehrnetz: Kiosk-Ansicht mit den
-   freigegebenen Bereichen, keine Login-Umleitung, Netz-Schranke greift nicht. Es ist aber
-   **nicht angemeldet**: keine verwaltenden Aktionen (Listen schließen …), keine Verwaltung,
+3. Das Gerät zeigt ab dann die Kiosk-Ansicht mit den freigegebenen Bereichen, ohne
+   Login-Umleitung. Es ist aber **kein Benutzer**: keine verwaltenden Aktionen (Listen schließen …), keine Verwaltung,
    kein Mitgliederbereich, kein Führungskreis, keine externe API.
 4. Mitglieder/Admins melden sich auf dem Gerät zusätzlich normal an; nach dem Abmelden fällt
    das Gerät in den Kiosk-Zustand zurück (nicht auf den Login).
@@ -138,28 +127,22 @@ freigegebenen Bereiche und niemals:
 
 ## Sicherheits-Härtung (3.14.0)
 
-* **Reverse-Proxy:** Kommen Weiterleitungs-Header (`X-Forwarded-For`, `X-Real-IP`, `Forwarded`,
-  `X-Forwarded-Proto/-Host`) von einer Adresse, die **nicht** unter „Adressen des Reverse-Proxys“
-  steht, gilt die Anfrage als extern: keine Whitelist, kein Feuerwehrnetz. Die Diagnose „Zugriff
-  prüfen“ zeigt das an. Proxy eintragen, sonst sind Kiosk-Geräte hinter dem Proxy ausgesperrt.
-  Von einem hinterlegten Proxy mit `X-Forwarded-Proto: https` gilt die Anfrage als HTTPS
-  (Cookies mit `Secure`).
-* **Mitgliedersuche:** Anonyme Besucher von außen (nicht angemeldet, kein Gerät, nicht im
-  Feuerwehrnetz/auf der Whitelist) bekommen keine Namenssuche mehr; sie tragen sich mit
-  Mitgliedsnummer oder Dienstausweis-QR ein.
+* **Login immer Pflicht:** IP-Whitelist, Netz-Schranke, vertrauenswürdige Netze und
+  Proxy-Auswertung sind entfernt. Kiosk nur noch über Gerätekonten. Die Passwort-Vergabe läuft
+  nur auf einem Gerätekonto mit „Passwort-Vergabe erlaubt“ (plus Admin-Anmeldung).
 * **Abgeschlossene Listen:** bleiben 48 Stunden nach dem Abschluss wie offene Listen erreichbar
   (Bericht am Kiosk nachtragen). Danach und archiviert nur Verwaltungskonten mit Vollzugang.
   Nachtragen in abgeschlossene Listen nur Admin/Benutzer.
 * **Sitzungen:** Passwortwechsel, Rollen- oder Listen-Zugriffsänderung und Ändern der
   Benutzer-Mitglied-Verknüpfung beenden bestehende Anmeldungen sofort (Sicherheitsstempel im
-  Cookie). Nach dem Update müssen sich alle Benutzer und Mitglieder einmal neu anmelden;
-  Gerätekonten sind nicht betroffen.
+  Cookie). Bestehende Anmeldungen bleiben beim Update erhalten: Cookies ohne Stempel werden
+  beim nächsten Aufruf still erneuert. Gerätekonten sind nicht betroffen.
 * **Passwörter:** Benutzer/Geräte wie Mitglieder mit PBKDF2, mindestens 10 Zeichen; Altbestand wird
   beim nächsten Login umgestellt. QR-Anmeldecodes, Admin-PINs und API-Keys werden nur gehasht
   gespeichert (beim Bearbeiten: leer = unverändert). Ein Konto mit dem Standardpasswort `admin`
   bekommt beim Start ein Zufallspasswort, das einmal im Container-Log steht (`docker logs feuerwehr-listen`).
 * **Login-Bremse:** QR-Login, API-Key und SSO-Secret zählen nur je IP (vorher: ein gemeinsamer
-  Zähler, zehn Fehlversuche sperrten den Weg für alle). Von der Whitelist greift nur die IP-Sperre.
+  Zähler, zehn Fehlversuche sperrten den Weg für alle).
 * **Externe API:** ohne Key nur noch für angemeldete Admins; `/token` nur für Admins.
 * **Verwaltung:** Führungskreis-Stufe und Bereiche eines Mitglieds setzen nur Admins.
   Einstellungen geben Passwörter nur als Platzhalter zurück, den privaten Push-Schlüssel gar nicht.
@@ -169,5 +152,6 @@ freigegebenen Bereiche und niemals:
 `qa.py`/`qa2.py` (siehe Testumgebung) prüfen 88 Fälle: anonym von außen (Seiten → Login,
 alle `/client-api` → 401, Header-Spoofing wirkungslos, Prüflinks offen ohne Personendaten),
 Mitglieder-Grenzen, Führungskreis-Sichtbarkeit (groß sieht klein nicht), Passwort-Vergabe nur
-von Whitelist-Gerät und nur in derselben Sitzung, Server-Modus (Kiosk über Whitelist offen,
-von außen Login). Alle bestanden. Hinweis: `/swagger` ist nur im Development-Modus erreichbar.
+auf freigegebenem Gerätekonto und nur in derselben Sitzung, Server-Modus (Kiosk über Gerätekonto,
+sonst Login). Stand 3.14.0: `tools/qa-login-gate.py` prüft zusätzlich, dass auch `localhost`
+die Login-Pflicht hat. Admin-Passwort für die Skripte über `FWL_ADMIN_PW`. Hinweis: `/swagger` ist nur im Development-Modus erreichbar.

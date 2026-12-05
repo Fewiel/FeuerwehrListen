@@ -8,9 +8,9 @@ namespace FeuerwehrListen.Services;
 
 /// <summary>
 /// Geraetekonten (Rolle Device): ein Geraet meldet sich einmal mit Benutzername/Passwort an
-/// und traegt danach ein langlebiges Cookie (fw_device). Das Geraet gilt damit als
-/// vertrauenswuerdig wie ein Geraet im Feuerwehrnetz - es ist aber NICHT "angemeldet":
-/// keine verwaltenden Aktionen, nur die Kiosk-Ansicht mit den freigegebenen Bereichen.
+/// und traegt danach ein langlebiges Cookie (fw_device). Das ist der einzige Weg zur
+/// Kiosk-Ansicht ohne persoenlichen Login - es gibt keine IP-basierten Ausnahmen. Das Geraet
+/// ist aber kein Benutzer: keine verwaltenden Aktionen, nur die freigegebenen Bereiche.
 /// Mitglieder/Admins koennen sich auf dem Geraet zusaetzlich normal anmelden.
 ///
 /// Sperren wirkt sofort: bei jedem Aufruf wird das Token (gehasht) gegen die Sitzung

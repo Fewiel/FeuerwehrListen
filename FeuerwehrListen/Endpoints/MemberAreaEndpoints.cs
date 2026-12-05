@@ -342,10 +342,9 @@ public static class MemberAreaEndpoints
         });
 
         // ------------------------------------------- Passwort-Vergabe am Tablet
-        // Nur Admin UND nur von einer Adresse der Login-Whitelist (Gerätehaus-Tablet).
+        // Nur Admin UND nur auf einem Geraetekonto mit "Passwort-Vergabe erlaubt" (Geraetehaus-Tablet).
         admin.MapGet("/enrollment", async (HttpContext http, NetworkAccessService access, PasswordEnrollmentService enroll, MemberRepository members) =>
         {
-            var ip = access.GetClientIp(http)?.ToString() ?? "";
             var session = enroll.GetActive(http.User.Identity?.Name, access.EnrollmentClientKey(http));
             var today = (await members.GetAllAsync())
                 .Where(m => m.PasswordSetAt?.Date == DateTime.Today && m.PasswordSetByUserId != null)
@@ -358,7 +357,6 @@ public static class MemberAreaEndpoints
                 allowedDevice = access.IsEnrollmentDevice(http),
                 deviceName = access.GetDevice(http)?.Name,
                 deviceAllowsEnrollment = access.GetDevice(http)?.AllowEnrollment,
-                clientIp = ip,
                 today
             });
         });

@@ -62,7 +62,7 @@ public sealed class DataPathService
 
 /// <summary>
 /// Passwort-Vergabe-Modus am Gerätehaus-Tablet. Ein angemeldeter Admin startet ihn auf einem
-/// Geraet der Login-Whitelist; danach legen Mitglieder dort im Beisein des Admins ihr Passwort
+/// Geraetekonto mit "Passwort-Vergabe erlaubt"; danach legen Mitglieder dort im Beisein des Admins ihr Passwort
 /// selbst fest. Bewusst im Speicher: ein Neustart beendet den Modus (sicherer Default).
 /// </summary>
 public sealed class PasswordEnrollmentService
