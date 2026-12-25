@@ -15,6 +15,7 @@ builder.Services.AddScoped(sp => new HttpClient
 builder.Services.AddScoped<AppContextService>();
 builder.Services.AddScoped<CommandAidService>();
 builder.Services.AddScoped<OperationNotes>();
+builder.Services.AddScoped<SituationSketches>();
 
 builder.Services.AddAuthorizationCore();
 builder.Services.AddScoped<CookieAuthStateProvider>();

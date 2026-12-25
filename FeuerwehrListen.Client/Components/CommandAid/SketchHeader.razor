@@ -1,0 +1,41 @@
+@using FeuerwehrListen.Client.Models
+
+@* Kopfzeile der Lagedarstellung, Felder wie in LAGEskizze. *@
+<details class="ca-panel py-2 mb-2 ca-noprint">
+    <summary class="fw-semibold" style="min-height:44px;line-height:44px;">Angaben zum Einsatz</summary>
+    <div class="row g-2">
+        @foreach (var field in Fields)
+        {
+            <div class="col-12 col-md-6">
+                <label class="form-label mb-1" for="@("ca-" + field.Id)">@field.Title</label>
+                <input id="@("ca-" + field.Id)" class="form-control" maxlength="120" autocomplete="off" value="@field.Get(Sketch)" @oninput="e => Change(field, e)" />
+            </div>
+        }
+    </div>
+</details>
+<div class="d-none d-print-block mb-2">
+    @foreach (var field in Fields.Where(f => f.Get(Sketch).Length > 0)) { <span class="me-4">@field.Title: <b>@field.Get(Sketch)</b></span> }
+</div>
+
+@code {
+    private sealed record Field(string Id, string Title, Func<SituationSketch, string> Get, Action<SituationSketch, string> Set);
+
+    private static readonly Field[] Fields =
+    {
+        new("keyword", "Einsatzstichwort", s => s.Keyword, (s, v) => s.Keyword = v),
+        new("location", "Einsatzort", s => s.Location, (s, v) => s.Location = v),
+        new("notify", "Meldender", s => s.Notify, (s, v) => s.Notify = v),
+        new("acronym", "Kürzel", s => s.Acronym, (s, v) => s.Acronym = v),
+        new("number", "Objektnr.", s => s.Number, (s, v) => s.Number = v),
+        new("date", "Datum-Uhrzeitgruppe", s => s.Date, (s, v) => s.Date = v)
+    };
+
+    [Parameter, EditorRequired] public SituationSketch Sketch { get; set; } = default!;
+    [Parameter] public EventCallback OnChanged { get; set; }
+
+    private Task Change(Field field, ChangeEventArgs e)
+    {
+        field.Set(Sketch, e.Value?.ToString() ?? "");
+        return OnChanged.InvokeAsync();
+    }
+}

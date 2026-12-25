@@ -93,6 +93,7 @@ Punkts sind die Haken gespeichert.
 | `report` | Lageübersicht zur Seite in `topic`, z. B. `{ "id": "lage_brand", "title": "Lageübersicht", "tool": "report", "topic": "brand" }` |
 | `supply` | Versorgungsrechner: Getränke, Verpflegung, Ablösung und Fläche aus Einsatzdauer, Kräften und Fahrzeugen, siehe unten |
 | `map` | Karte mit Orten, Räumen und Gefahrstoffausbreitung, siehe unten |
+| `sketch` | Lagedarstellung mit taktischen Zeichen auf der Karte, siehe unten |
 
 Jedes Werkzeug gibt es einmal: Alle Seiten, die darauf verweisen, zeigen dieselben Eingaben.
 
@@ -147,6 +148,20 @@ Internet und bleibt nach dem ersten Öffnen im Speicher, bis die App geschlossen
 Quellenangabe in `source` ist deshalb Pflicht und steht immer in der Karte. Overture führt je nach Gebiet weitere
 Quellen ([Übersicht](https://docs.overturemaps.org/attribution/)), die dazugehören. Daten des Deutschen
 Wetterdienstes sind frei nutzbar, solange die Quelle genannt wird. Im Quellcode liegen keine Kartendaten.
+
+### Lagedarstellung (`sketch`)
+
+Taktische Zeichen und Zeichnungen (Linie, Fläche, Kreis) auf der Karte aus dem Abschnitt `map`, nach dem Vorbild von
+[LAGEskizze](https://github.com/eftas/LAGEskizze). Zeichen lassen sich setzen, ziehen, oben und unten beschriften und
+kommentieren. Die Seite braucht nur `"tool": "sketch"`.
+
+* Mehrere Lagen bleiben **im Browser des Geräts** (localStorage, Schlüssel `fw-lagen`). „Neuer Einsatz“ löscht sie
+  nicht; das geht je Lage auf der Seite selbst.
+* Export und Import als JSON-Datei (`"format": "efd-lage"`, Aufbau: `Models/SituationSketch.cs`), um eine Lage auf ein
+  anderes Gerät zu bringen. Der Import legt immer eine neue Lage an.
+* Die 185 Zeichen liegen in `wwwroot/taktische-zeichen.json`, gebaut mit
+  [`tools/taktische-zeichen/zeichen_bauen.py`](tools/taktische-zeichen/zeichen_bauen.py). Sie stehen unter der
+  **MIT-Lizenz**; der Lizenztext in `wwwroot/taktische-zeichen-lizenz.txt` muss dabeibleiben.
 
 ## Eingaben im Einsatz
 

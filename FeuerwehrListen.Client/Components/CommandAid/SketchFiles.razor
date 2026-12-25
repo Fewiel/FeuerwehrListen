@@ -1,0 +1,79 @@
+@using FeuerwehrListen.Client.Models
+@inject SituationSketches Sketches
+@inject IJSRuntime JS
+
+@* Gespeicherte Lagen: waehlen, neu anlegen, loeschen, als Datei weitergeben. *@
+<div class="ca-noprint mb-2">
+    <label class="form-label mb-1" for="ca-sketch">Lage</label>
+    <div class="d-flex" style="gap:8px;">
+        <select id="ca-sketch" class="form-select" style="min-height:48px;flex:1;min-width:0;" value="@Sketches.Current.Id" @onchange="OpenAsync">
+            @foreach (var entry in Sketches.Entries) { <option value="@entry.Id">@Name(entry)</option> }
+        </select>
+        <button class="btn btn-outline-primary" style="min-height:48px;white-space:nowrap;" @onclick="NewAsync">Neue Lage</button>
+    </div>
+    <details>
+        <summary style="min-height:44px;line-height:44px;">Exportieren, importieren, löschen</summary>
+        <button class="btn btn-outline-primary mb-2" style="min-height:44px;" @onclick="ExportAsync"><i class="bi bi-download me-1"></i>Lage als Datei exportieren</button>
+        <div>
+            <label class="form-label mb-1" for="ca-import">Lage aus Datei importieren</label>
+            <InputFile id="ca-import" accept=".json,application/json" class="form-control" OnChange="ImportAsync" />
+        </div>
+        <ResetButton Label="Diese Lage löschen" Question="Diese Lage mit allen Zeichen löschen?" OnConfirmed="DeleteAsync" />
+    </details>
+    @if (_error is not null) { <div class="alert alert-danger mb-0" role="alert">@_error</div> }
+</div>
+
+@code {
+    /// <summary>Bekannte taktische Zeichen, gegen die ein Import geprueft wird.</summary>
+    [Parameter, EditorRequired] public IReadOnlySet<string> SignNames { get; set; } = default!;
+    /// <summary>Eine andere Lage ist offen.</summary>
+    [Parameter] public EventCallback OnOpened { get; set; }
+
+    private string? _error;
+
+    private static string Name(SituationSketches.Entry entry)
+    {
+        var parts = new[] { entry.Sketch.Keyword, entry.Sketch.Location, entry.Sketch.Date }.Where(p => p.Length > 0).ToList();
+        return parts.Count == 0 ? "Ohne Angaben" : string.Join(", ", parts);
+    }
+
+    private async Task OpenAsync(ChangeEventArgs e)
+    {
+        await Sketches.OpenAsync(e.Value?.ToString() ?? "");
+        await Opened();
+    }
+
+    private async Task NewAsync()
+    {
+        await Sketches.NewAsync();
+        await Opened();
+    }
+
+    private async Task DeleteAsync()
+    {
+        await Sketches.DeleteAsync();
+        await Opened();
+    }
+
+    private Task Opened()
+    {
+        _error = null;
+        return OnOpened.InvokeAsync();
+    }
+
+    private async Task ExportAsync()
+    {
+        using var stream = new DotNetStreamReference(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(Sketches.Export())));
+        var date = new string(Sketches.Current.Sketch.Date.Where(char.IsLetterOrDigit).ToArray());
+        await JS.InvokeVoidAsync("downloadFileFromStream", $"lage-{(date.Length > 0 ? date : "export")}.json", stream);
+    }
+
+    private async Task ImportAsync(InputFileChangeEventArgs e)
+    {
+        if (e.File.Size > SituationSketches.MaxFile) { _error = "Die Datei ist zu groß."; return; }
+        using var reader = new StreamReader(e.File.OpenReadStream(SituationSketches.MaxFile));
+        var error = await Sketches.ImportAsync(await reader.ReadToEndAsync(), SignNames);
+        if (error == null) await Opened();
+        else _error = error;
+    }
+}

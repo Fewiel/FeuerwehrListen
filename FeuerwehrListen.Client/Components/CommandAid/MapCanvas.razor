@@ -10,7 +10,7 @@
         <div class="ca-map-note">Die Karte konnte nicht geladen werden. <button class="btn btn-sm btn-secondary mt-2" @onclick="Attach">Erneut versuchen</button></div>
     }
     else if (!_ready) { <div class="ca-map-note"><em>Karte wird geladen…</em></div> }
-    <div class="ca-map-box" style="top:8px;left:8px;">@ChildContent</div>
+    @if (ChildContent is not null) { <div class="ca-map-box" style="top:8px;left:8px;">@ChildContent</div> }
     <div class="ca-map-box text-center fw-bold" style="top:8px;right:8px;" role="img" aria-label="Nordpfeil">
         N<br /><svg width="16" height="28" viewBox="0 0 18 34" aria-hidden="true"><path d="M9 0L18 34L9 26.5L0 34Z" fill="#003B70" /></svg>
     </div>
@@ -40,12 +40,24 @@
     public sealed record Marker(double X, double Y, string Color, string Letter);
     public sealed record Numbered(double X, double Y, int Number);
     public sealed record Overlay(IEnumerable<Marker> Places, Marker? Selected, int Radius, IEnumerable<Numbered> Staging, IEnumerable<Numbered> Care,
-        IEnumerable<MapPoint>? Plume, MapPoint? Source, int Danger, IEnumerable<MapPoint> Hit);
+        IEnumerable<MapPoint>? Plume, MapPoint? Source, int Danger, IEnumerable<MapPoint> Hit)
+    {
+        /// <summary>Lagedarstellung; ist sie gesetzt, wird nur sie gezeichnet.</summary>
+        public Sketch? Sketch { get; init; }
+    }
+    public sealed record Symbol(double X, double Y, string Name, string Top, string Bottom);
+    public sealed record Shape(string Kind, IEnumerable<MapPoint> Points, int Radius, string Color, bool Dashed, string Label);
+    /// <param name="SelectedSymbol">Index des gewaehlten Zeichens, -1 = keins. Gewaehltes laesst sich ziehen.</param>
+    public sealed record Sketch(IEnumerable<Symbol> Symbols, IEnumerable<Shape> Shapes, int SelectedSymbol, int SelectedShape);
 
     [Parameter, EditorRequired] public CommandAidMap Map { get; set; } = default!;
     [Parameter, EditorRequired] public Overlay Content { get; set; } = default!;
     /// <summary>Angetippter Punkt und Meter je Pixel.</summary>
     [Parameter] public EventCallback<(MapPoint At, double MetersPerPixel)> OnTap { get; set; }
+    /// <summary>Gewaehltes Zeichen (Index 0) bzw. Punkt der gewaehlten Zeichnung wurde gezogen.</summary>
+    [Parameter] public EventCallback<(int Index, MapPoint At)> OnMove { get; set; }
+    /// <summary>Die Karte steht, <see cref="FocusAsync"/> wirkt ab jetzt.</summary>
+    [Parameter] public EventCallback OnReady { get; set; }
     [Parameter] public RenderFragment? ChildContent { get; set; }
 
     private readonly string _id = "karte-" + Guid.NewGuid().ToString("N");
@@ -70,10 +82,14 @@
         _ready = await JS.InvokeAsync<bool>("commandMap.attach", _id, CommandAidService.FileUrl(Map.File), Map.Name, _self);
         _failed = !_ready;
         StateHasChanged(); // danach zeichnet OnAfterRender die Orte
+        if (_ready) await OnReady.InvokeAsync();
     }
 
     [JSInvokable]
     public Task Tapped(double x, double y, double metersPerPixel) => OnTap.InvokeAsync((new MapPoint(x, y), metersPerPixel));
+
+    [JSInvokable]
+    public Task Moved(int index, double x, double y) => OnMove.InvokeAsync((index, new MapPoint(x, y)));
 
     public ValueTask FocusAsync(MapPoint at, int radius) => JS.InvokeVoidAsync("commandMap.focus", _id, at.X, at.Y, radius);
 

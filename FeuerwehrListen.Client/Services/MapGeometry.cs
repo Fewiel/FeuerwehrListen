@@ -20,8 +20,16 @@ public static class MapGeometry
     public static string DirectionText(int degrees) => Directions[(int)Math.Round(degrees % 360 / 45.0) % 8];
 
     /// <summary>Umrechnung wie in tools/karte/karte_bauen.py.</summary>
-    public static MapPoint At(CommandAidMap map, CommandAidPlace place) =>
-        new((place.Lon - map.Lon) * 111320 * Math.Cos(map.Lat * Math.PI / 180), (map.Lat - place.Lat) * 111250);
+    public static MapPoint At(CommandAidMap map, double lat, double lon) => new((lon - map.Lon) * MetersPerLon(map), (map.Lat - lat) * MetersPerLat);
+
+    public static MapPoint At(CommandAidMap map, CommandAidPlace place) => At(map, place.Lat, place.Lon);
+
+    /// <summary>Umkehrung von <see cref="At(CommandAidMap, double, double)"/>, auf etwa 10 cm gerundet.</summary>
+    public static (double Lat, double Lon) Position(CommandAidMap map, MapPoint point) =>
+        (Math.Round(map.Lat - point.Y / MetersPerLat, 6), Math.Round(map.Lon + point.X / MetersPerLon(map), 6));
+
+    private const double MetersPerLat = 111250;
+    private static double MetersPerLon(CommandAidMap map) => 111320 * Math.Cos(map.Lat * Math.PI / 180);
 
     /// <summary>Raeume im Umkreis um den Ort, der naechste zuerst. Der Ort selbst zaehlt nicht.</summary>
     public static List<NearbyArea> Nearby(CommandAidMap map, CommandAidPlace place, IEnumerable<CommandAidPlace> areas, int radius)

@@ -24,6 +24,15 @@ public sealed class CommandAidService
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException) { return new(); }
     }
 
+    private List<TacticalSignGroup>? _signs;
+
+    /// <summary>Taktische Zeichen der Lagedarstellung, einmal je Sitzung geladen.</summary>
+    public async Task<List<TacticalSignGroup>> GetSignsAsync() =>
+        _signs ??= await _http.GetFromJsonAsync<List<TacticalSignGroup>>(SignsUrl) ?? throw new InvalidOperationException();
+
+    /// <summary>Dieselbe Adresse benutzt command-map.js.</summary>
+    public const string SignsUrl = "taktische-zeichen.json?v=1";
+
     /// <summary>Stand der Karten zum Graslandfeuerindex; null, wenn gerade keine abrufbar sind.</summary>
     public async Task<FireIndexInfo?> GetFireIndexAsync()
     {

@@ -190,11 +190,107 @@ window.commandMap = (function () {
         });
     }
 
+    // ---- Lagedarstellung ----
+
+    var SIGNS_URL = "taktische-zeichen.json?v=1";
+    var SIGN_WIDTH = 56, SIGN_HEIGHT = 38; // Pixel; der Treffer beim Antippen rechnet in SketchGeometry.cs
+    var signs = null, signsLoading = false;
+
+    function loadSigns() {
+        if (signs || signsLoading) return;
+        signsLoading = true;
+        fetch(SIGNS_URL, { credentials: "same-origin" }).then(function (r) {
+            if (!r.ok) throw new Error("HTTP " + r.status);
+            return r.json();
+        }).then(function (groups) {
+            signs = {};
+            groups.forEach(function (g) { g.signs.forEach(function (s) { signs[s.name] = { svg: s.svg, image: null }; }); });
+            redraw();
+        }).catch(function () { signsLoading = false; });
+    }
+
+    function redraw() { Object.keys(maps).forEach(function (id) { draw(maps[id], false); }); }
+
+    // Bild eines Zeichens; null, solange es noch entsteht.
+    function signImage(name) {
+        var sign = signs && signs[name];
+        if (!sign) return null;
+        if (!sign.image) {
+            sign.image = new Image();
+            sign.image.onload = redraw;
+            sign.image.src = "data:image/svg+xml," + encodeURIComponent(sign.svg);
+        }
+        return sign.image.complete && sign.image.naturalWidth ? sign.image : null;
+    }
+
+    function drawSketch(map, c, sketch) {
+        var view = map.view;
+        function X(p) { return (p.x - view.x) * view.scale + map.width / 2; }
+        function Y(p) { return (p.y - view.y) * view.scale + map.height / 2; }
+        function text(value, x, y, color) {
+            c.font = "bold 13px " + FONT; c.lineWidth = 4; c.lineJoin = "round";
+            c.strokeStyle = "rgba(255,255,255,.95)"; c.strokeText(value, x, y);
+            c.fillStyle = color; c.fillText(value, x, y);
+        }
+        c.textAlign = "center"; c.textBaseline = "middle"; c.lineCap = c.lineJoin = "round";
+        sketch.shapes.forEach(function (s, index) {
+            var circle = s.kind === "circle", first = s.points[0];
+            c.beginPath();
+            if (circle) c.arc(X(first), Y(first), s.radius * view.scale, 0, 2 * Math.PI);
+            else s.points.forEach(function (p, i) { if (i) c.lineTo(X(p), Y(p)); else c.moveTo(X(p), Y(p)); });
+            if (s.kind === "area") c.closePath();
+            c.strokeStyle = c.fillStyle = s.color;
+            if (s.kind !== "line") { c.globalAlpha = 0.18; c.fill(); c.globalAlpha = 1; }
+            c.lineWidth = index === sketch.selectedShape ? 5 : 3;
+            c.setLineDash(s.dashed ? [10, 8] : []);
+            c.stroke();
+            c.setLineDash([]);
+            if (index === sketch.selectedShape) s.points.forEach(function (p) {
+                c.beginPath(); c.arc(X(p), Y(p), 8, 0, 2 * Math.PI);
+                c.fillStyle = "#fff"; c.fill(); c.strokeStyle = NAVY; c.lineWidth = 3; c.stroke();
+            });
+        });
+        // Beschriftung ueber allen Zeichnungen: Linie in der Mitte, Flaeche im Schwerpunkt der Ecken.
+        sketch.shapes.forEach(function (s) {
+            if (!s.label) return;
+            var n = s.points.length, at = { x: 0, y: 0 };
+            if (s.kind === "line") {
+                var a = s.points[Math.floor((n - 1) / 2)], b = s.points[Math.ceil((n - 1) / 2)];
+                at = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+            } else s.points.forEach(function (p) { at.x += p.x / n; at.y += p.y / n; });
+            text(s.label, X(at), Y(at) - (s.kind === "area" ? 0 : 14), s.color);
+        });
+        sketch.symbols.forEach(function (s, index) {
+            var image = signImage(s.name), x = Math.round(X(s) - SIGN_WIDTH / 2), y = Math.round(Y(s) - SIGN_HEIGHT / 2);
+            c.fillStyle = "#fff"; c.fillRect(x, y, SIGN_WIDTH, SIGN_HEIGHT);
+            if (image) c.drawImage(image, x, y, SIGN_WIDTH, SIGN_HEIGHT);
+            var chosen = index === sketch.selectedSymbol;
+            c.strokeStyle = chosen ? DANGER : "#555"; c.lineWidth = chosen ? 3 : 1; c.strokeRect(x, y, SIGN_WIDTH, SIGN_HEIGHT);
+            if (s.top) text(s.top, X(s), y - 9, "#111");
+            if (s.bottom) text(s.bottom, X(s), y + SIGN_HEIGHT + 10, "#111");
+        });
+    }
+
+    // Was der Finger zum Verschieben fasst: das gewaehlte Zeichen oder ein Punkt der gewaehlten Zeichnung.
+    function handleAt(map, x, y) {
+        var sketch = map.overlay && map.overlay.sketch;
+        if (!sketch) return null;
+        function near(p, dx, dy) {
+            return Math.abs((p.x - map.view.x) * map.view.scale + map.width / 2 - x) <= dx && Math.abs((p.y - map.view.y) * map.view.scale + map.height / 2 - y) <= dy;
+        }
+        var symbol = sketch.symbols[sketch.selectedSymbol], shape = sketch.shapes[sketch.selectedShape];
+        if (symbol && near(symbol, SIGN_WIDTH / 2 + 8, SIGN_HEIGHT / 2 + 8)) return { index: 0, point: symbol, x: symbol.x, y: symbol.y };
+        if (shape) for (var i = shape.points.length - 1; i >= 0; i--)
+            if (near(shape.points[i], 22, 22)) return { index: i, point: shape.points[i], x: shape.points[i].x, y: shape.points[i].y };
+        return null;
+    }
+
     // ---- Orte, Umkreis, Keule ----
 
     function drawOverlay(map, c) {
         var o = map.overlay, view = map.view;
         if (!o) return;
+        if (o.sketch) { drawSketch(map, c, o.sketch); return; }
         function X(p) { return (p.x - view.x) * view.scale + map.width / 2; }
         function Y(p) { return (p.y - view.y) * view.scale + map.height / 2; }
         function circle(x, y, r, fill, stroke, width) {
@@ -287,7 +383,7 @@ window.commandMap = (function () {
     }
 
     function listen(map) {
-        var canvas = map.canvas, last = null, travelled = 0, several = false;
+        var canvas = map.canvas, last = null, travelled = 0, several = false, held = null;
         canvas.style.touchAction = "none"; // Verhindert Browser-Gesten (Scroll/Zoom) auf der Karte (iOS 13+).
 
         function fingers(e) {
@@ -303,6 +399,9 @@ window.commandMap = (function () {
             if (!last) { travelled = 0; several = false; }
             last = fingers(e);
             if (last.count > 1) several = true;
+            if (!several) held = handleAt(map, last.x, last.y);
+            else if (held) { held.point.x = held.x; held.point.y = held.y; held = null; draw(map, false); } // zweiter Finger: doch zoomen
+            map.holding = !!held;
         }
         function go(e) {
             if (!last) return;
@@ -310,14 +409,20 @@ window.commandMap = (function () {
             var now = fingers(e);
             if (now.count !== last.count) { last = now; return; }
             travelled += Math.abs(now.x - last.x) + Math.abs(now.y - last.y);
-            if (travelled > 8 || several) move(map, last.x, last.y, now.x - last.x, now.y - last.y, now.count > 1 ? now.spread / last.spread : 1);
+            if (held) {
+                if (travelled > 8) { held.point.x += (now.x - last.x) / map.view.scale; held.point.y += (now.y - last.y) / map.view.scale; draw(map, false); }
+            }
+            else if (travelled > 8 || several) move(map, last.x, last.y, now.x - last.x, now.y - last.y, now.count > 1 ? now.spread / last.spread : 1);
             last = now;
         }
         function end(e) {
             if (!last) return;
             if (e.touches && e.touches.length) { last = fingers(e); return; }
             var tap = e.type !== "touchcancel" && !several && travelled <= 8 ? last : null;
-            last = null;
+            var moved = held && travelled > 8 ? held : null;
+            last = held = null;
+            map.holding = false;
+            if (moved) map.page.invokeMethodAsync("Moved", moved.index, moved.point.x, moved.point.y);
             if (tap && map.layers) map.page.invokeMethodAsync("Tapped",
                 (tap.x - map.width / 2) / map.view.scale + map.view.x, (tap.y - map.height / 2) / map.view.scale + map.view.y, 1 / map.view.scale);
         }
@@ -354,7 +459,7 @@ window.commandMap = (function () {
                 return true;
             }, function () { return false; });
         },
-        overlay: function (id, overlay) { var map = maps[id]; if (map) { map.overlay = overlay; draw(map, false); } },
+        overlay: function (id, overlay) { var map = maps[id]; if (map && !map.holding) { map.overlay = overlay; if (overlay.sketch) loadSigns(); draw(map, false); } },
         // Zeigt den ganzen Umkreis um einen Punkt.
         focus: function (id, x, y, radius) {
             var map = maps[id];

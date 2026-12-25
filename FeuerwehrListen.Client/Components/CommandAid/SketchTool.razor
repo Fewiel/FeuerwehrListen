@@ -1,0 +1,233 @@
+@using FeuerwehrListen.Client.Models
+@inject SituationSketches Sketches
+@inject CommandAidService Service
+@inject IJSRuntime JS
+
+@* Lagedarstellung nach dem Vorbild von LAGEskizze: Zeichen und Zeichnungen auf der Karte. *@
+@if (_failed)
+{
+    <p>Die taktischen Zeichen konnten nicht geladen werden.</p>
+    <button class="btn btn-primary" @onclick="LoadAsync">Erneut versuchen</button>
+}
+else if (!_ready) { <p><em>Lagedarstellung wird geladen…</em></p> }
+else
+{
+    @if (Sketches.SaveFailed) { <div class="alert alert-danger ca-noprint">Die Lage konnte in diesem Browser nicht gespeichert werden. Exportiere sie als Datei.</div> }
+    <SketchFiles OnOpened="OpenedAsync" SignNames="_titles.Keys.ToHashSet()" />
+    <SketchHeader Sketch="Sketch" OnChanged="SaveAsync" />
+
+    @if (_picking) { <SketchSignPicker Groups="_groups" OnPick="Pick" OnClose="() => _picking = false" /> }
+    <div class="ca-noprint mb-2" role="status">
+        @if (_placing is { } placing)
+        {
+            <div class="ca-panel mb-0 py-2 d-flex align-items-center flex-wrap" style="gap:12px;">
+                <img src="@_urls[placing]" alt="" width="56" height="38" />
+                <div style="flex:1;min-width:140px;">Tippe auf die Karte, um „@_titles[placing]“ zu setzen.</div>
+                <button class="btn btn-outline-secondary" style="min-height:44px;" @onclick="Cancel">Abbrechen</button>
+            </div>
+        }
+        else if (_draft is { } draft)
+        {
+            <div class="ca-panel mb-0 py-2">
+                <div>@(draft.Kind == SketchShape.Circle ? "Tippe auf die Mitte des Kreises." : $"Tippe die Punkte der {(draft.Kind == SketchShape.Line ? "Linie" : "Fläche")} nacheinander an.")</div>
+                <div class="d-flex flex-wrap mt-2" style="gap:8px;">
+                    @if (draft.Kind != SketchShape.Circle)
+                    {
+                        <button class="btn btn-primary" style="min-height:44px;" disabled="@(draft.Points.Count < SituationSketches.MinPoints(draft.Kind))" @onclick="FinishAsync">Fertig</button>
+                        <button class="btn btn-outline-primary" style="min-height:44px;" disabled="@(draft.Points.Count == 0)" @onclick="() => draft.Points.RemoveAt(draft.Points.Count - 1)">Letzten Punkt entfernen</button>
+                    }
+                    <button class="btn btn-outline-secondary" style="min-height:44px;" @onclick="Cancel">Abbrechen</button>
+                </div>
+            </div>
+        }
+        else if (!_picking)
+        {
+            <div class="d-flex flex-wrap" style="gap:6px;">
+                <button class="btn btn-primary px-2" style="min-height:48px;flex:1 0 auto;" @onclick="() => { _picking = true; _selected = null; }"><i class="bi bi-plus-lg me-1"></i>Zeichen setzen</button>
+                @foreach (var (kind, title) in Kinds)
+                {
+                    <button class="btn btn-outline-primary px-2" style="min-height:48px;flex:1 0 auto;" @onclick="() => Draw(kind)">@title</button>
+                }
+            </div>
+        }
+    </div>
+
+    <MapCanvas @ref="_canvas" Map="Map" OnTap="TapAsync" OnMove="MoveAsync" OnReady="FitAsync" Content="Content()" />
+
+    @if (_selected is not null)
+    {
+        <SketchDetails Map="Map" Item="_selected" Title="@Title(_selected)" OnChanged="SaveAsync" OnDelete="DeleteAsync" OnClose="() => _selected = null" />
+    }
+    else if (_placing is null && _draft is null && !IsEmpty) { <p class="mt-2 ca-noprint">Tippe auf ein Zeichen oder eine Zeichnung, um sie zu beschriften, zu verschieben oder zu löschen.</p> }
+
+    @if (!IsEmpty)
+    {
+        <h2>Übersicht</h2>
+        <div class="list-group mb-3">
+            @foreach (var item in Items)
+            {
+                <button type="button" class="list-group-item list-group-item-action d-flex align-items-center" style="gap:12px;min-height:56px;break-inside:avoid;" @onclick="() => SelectAsync(item)">
+                    @if (item is SketchSymbol symbol) { <img src="@_urls[symbol.Name]" alt="" width="56" height="38" style="background:#fff;border:1px solid #555;" /> }
+                    else { <svg width="56" height="38" aria-hidden="true"><path d="M6 32L22 10L34 26L50 6" fill="none" stroke="@(((SketchShape)item).Color)" stroke-width="4" stroke-dasharray="@(((SketchShape)item).Dashed ? "8 6" : null)" /></svg> }
+                    <span style="flex:1;min-width:0;overflow-wrap:anywhere;">
+                        <span class="fw-semibold">@Title(item)</span>
+                        @foreach (var line in Lines(item)) { <span class="d-block ca-text">@line</span> }
+                    </span>
+                </button>
+            }
+        </div>
+        <button class="btn btn-outline-primary ca-noprint" style="min-height:44px;" @onclick="PrintAsync"><i class="bi bi-printer me-1"></i>Lage drucken</button>
+    }
+    <p class="small text-muted mt-3">
+        Stand: @DateTimeOffset.FromUnixTimeMilliseconds(Sketches.Current.Changed).ToLocalTime().ToString("dd.MM.yyyy, HH:mm") Uhr. Die Lagen bleiben auf diesem Gerät.
+        Taktische Zeichen: LAGEskizze, <a href="taktische-zeichen-lizenz.txt" target="_blank">MIT-Lizenz</a>.
+    </p>
+    <CommandAidPrintStyle />
+}
+
+@code {
+    private static readonly (string Kind, string Title)[] Kinds = { (SketchShape.Line, "Linie"), (SketchShape.Area, "Fläche"), (SketchShape.Circle, "Kreis") };
+
+    [Parameter, EditorRequired] public CommandAidMap Map { get; set; } = default!;
+
+    private List<TacticalSignGroup> _groups = new();
+    private Dictionary<string, string> _titles = new();
+    private Dictionary<string, string> _urls = new();
+    private MapCanvas? _canvas;
+    private bool _ready;
+    private bool _failed;
+    private bool _picking;
+    /// <summary>Zeichen, das der naechste Tipp auf die Karte setzt.</summary>
+    private string? _placing;
+    private SketchShape? _draft;
+    /// <summary>SketchSymbol oder SketchShape.</summary>
+    private object? _selected;
+
+    private SituationSketch Sketch => Sketches.Current.Sketch;
+    private bool IsEmpty => Sketch.Symbols.Count + Sketch.Shapes.Count == 0;
+    private IEnumerable<object> Items => Sketch.Symbols.Cast<object>().Concat(Sketch.Shapes);
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender) await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _failed = false;
+        try { _groups = await Service.GetSignsAsync(); }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException) { _failed = true; StateHasChanged(); return; }
+        _titles = _groups.SelectMany(g => g.Signs).ToDictionary(s => s.Name, s => s.Title);
+        _urls = _groups.SelectMany(g => g.Signs).ToDictionary(s => s.Name, s => s.Url);
+        await Sketches.LoadAsync();
+        _ready = true;
+        StateHasChanged();
+    }
+
+    private Task SaveAsync() => Sketches.SaveAsync();
+
+    private void Pick(string name)
+    {
+        _picking = false;
+        _placing = name;
+    }
+
+    private void Draw(string kind)
+    {
+        _selected = null;
+        _draft = new SketchShape { Kind = kind, Radius = kind == SketchShape.Circle ? 50 : 0 };
+    }
+
+    private void Cancel() => (_placing, _draft) = (null, null);
+
+    private async Task TapAsync((MapPoint At, double MetersPerPixel) tap)
+    {
+        var (lat, lon) = MapGeometry.Position(Map, tap.At);
+        if (_placing != null)
+        {
+            var symbol = new SketchSymbol { Name = _placing, Lat = lat, Lon = lon };
+            Sketch.Symbols.Add(symbol);
+            _placing = null;
+            _selected = symbol;
+            await SaveAsync();
+        }
+        else if (_draft != null)
+        {
+            _draft.Points.Add(new[] { lat, lon });
+            if (_draft.Kind == SketchShape.Circle) await FinishAsync();
+        }
+        else _selected = SketchGeometry.Hit(Map, Sketch, tap.At, tap.MetersPerPixel);
+    }
+
+    private async Task FinishAsync()
+    {
+        Sketch.Shapes.Add(_draft!);
+        _selected = _draft;
+        _draft = null;
+        await SaveAsync();
+    }
+
+    private async Task MoveAsync((int Index, MapPoint At) move)
+    {
+        var (lat, lon) = MapGeometry.Position(Map, move.At);
+        if (_selected is SketchSymbol symbol) (symbol.Lat, symbol.Lon) = (lat, lon);
+        else if (_selected is SketchShape shape && move.Index < shape.Points.Count) shape.Points[move.Index] = new[] { lat, lon };
+        await SaveAsync();
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (_selected is SketchSymbol symbol) Sketch.Symbols.Remove(symbol);
+        else if (_selected is SketchShape shape) Sketch.Shapes.Remove(shape);
+        _selected = null;
+        await SaveAsync();
+    }
+
+    private async Task OpenedAsync()
+    {
+        _selected = null;
+        _picking = false;
+        Cancel();
+        await FitAsync();
+    }
+
+    private async Task SelectAsync(object item)
+    {
+        Cancel();
+        _picking = false;
+        _selected = item;
+        var at = item is SketchSymbol symbol ? SketchGeometry.At(Map, symbol) : SketchGeometry.Points(Map, (SketchShape)item)[0];
+        await _canvas!.FocusAsync(at, 300);
+    }
+
+    private async Task PrintAsync()
+    {
+        // Auswahlrahmen und Griffe gehoeren nicht aufs Papier.
+        _selected = null;
+        StateHasChanged();
+        await Task.Delay(100);
+        await JS.InvokeVoidAsync("print");
+    }
+
+    private async Task FitAsync()
+    {
+        if (SketchGeometry.Extent(Map, Sketch) is { } extent) await _canvas!.FocusAsync(extent.Center, extent.Radius);
+    }
+
+    private MapCanvas.Overlay Content() => new(Array.Empty<MapCanvas.Marker>(), null, 0, Array.Empty<MapCanvas.Numbered>(), Array.Empty<MapCanvas.Numbered>(), null, null, 0, Array.Empty<MapPoint>())
+    {
+        Sketch = new(
+            Sketch.Symbols.Select(s => SketchGeometry.At(Map, s) is var at ? new MapCanvas.Symbol(at.X, at.Y, s.Name, s.Top, s.Bottom) : default!),
+            // Was gerade gezeichnet wird, zeigt seine Punkte wie eine gewaehlte Zeichnung.
+            (_draft is { Points.Count: > 0 } ? Sketch.Shapes.Append(_draft) : Sketch.Shapes)
+                .Select(s => new MapCanvas.Shape(s.Kind, SketchGeometry.Points(Map, s), s.Radius, s.Color, s.Dashed, s.Label)),
+            _selected is SketchSymbol symbol ? Sketch.Symbols.IndexOf(symbol) : -1,
+            _draft is { Points.Count: > 0 } ? Sketch.Shapes.Count : _selected is SketchShape shape ? Sketch.Shapes.IndexOf(shape) : -1)
+    };
+
+    private string Title(object item) => item is SketchSymbol symbol ? _titles[symbol.Name] : Kinds.First(k => k.Kind == ((SketchShape)item).Kind).Title;
+
+    private IEnumerable<string> Lines(object item) => (item is SketchSymbol s
+        ? new[] { string.Join(" / ", new[] { s.Top, s.Bottom }.Where(t => t.Length > 0)), s.Comment }
+        : new[] { ((SketchShape)item).Label, SketchGeometry.Measure(Map, (SketchShape)item), ((SketchShape)item).Comment }).Where(l => l.Length > 0);
+}

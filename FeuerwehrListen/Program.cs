@@ -316,6 +316,7 @@ builder.Services.AddScoped<TagRenderService>();
 builder.Services.AddScoped<FeuerwehrListen.Client.Services.AppContextService>();
 builder.Services.AddScoped<FeuerwehrListen.Client.Services.CommandAidService>();
 builder.Services.AddScoped<FeuerwehrListen.Client.Services.OperationNotes>();
+builder.Services.AddScoped<FeuerwehrListen.Client.Services.SituationSketches>();
 builder.Services.AddHostedService<ScheduledListBackgroundService>();
 
 var app = builder.Build();

@@ -1,0 +1,75 @@
+@using FeuerwehrListen.Client.Models
+
+@* Beschriftung und Darstellung des gewaehlten Zeichens bzw. der gewaehlten Zeichnung. *@
+<section class="ca-panel mt-3 ca-noprint" @key="Item">
+    <div class="d-flex justify-content-between align-items-center mb-2" style="gap:12px;">
+        <h2 class="m-0">@Title</h2>
+        <button class="btn btn-primary" style="min-height:44px;" @onclick="OnClose">Fertig</button>
+    </div>
+    @if (Item is SketchSymbol symbol)
+    {
+        <p>Zum Verschieben das Zeichen auf der Karte ziehen.</p>
+        <label class="form-label" for="ca-top">Text oben</label>
+        <input id="ca-top" class="form-control mb-2" maxlength="40" autocomplete="off" @bind="symbol.Top" @bind:event="oninput" @bind:after="Changed" />
+        <label class="form-label" for="ca-bottom">Text unten</label>
+        <input id="ca-bottom" class="form-control mb-2" maxlength="40" autocomplete="off" @bind="symbol.Bottom" @bind:event="oninput" @bind:after="Changed" />
+        <label class="form-label" for="ca-comment">Kommentar</label>
+        <textarea id="ca-comment" class="form-control mb-2" rows="3" maxlength="500" @bind="symbol.Comment" @bind:event="oninput" @bind:after="Changed"></textarea>
+    }
+    else if (Item is SketchShape shape)
+    {
+        <p>@SketchGeometry.Measure(Map, shape). Zum Ändern die weißen Punkte auf der Karte ziehen.</p>
+        <label class="form-label" for="ca-label">Beschriftung</label>
+        <input id="ca-label" class="form-control mb-2" maxlength="40" autocomplete="off" @bind="shape.Label" @bind:event="oninput" @bind:after="Changed" />
+        @if (shape.Kind == SketchShape.Circle)
+        {
+            <MapStepper Title="Radius" Value="@($"{shape.Radius} m")" Step="1" OnChange="steps => Resize(shape, steps)" />
+        }
+        <fieldset class="my-2">
+            <legend style="font-size:1rem;">Farbe</legend>
+            <div class="d-flex flex-wrap" style="gap:8px;">
+                @foreach (var (color, name) in Colors)
+                {
+                    var chosen = string.Equals(shape.Color, color, StringComparison.OrdinalIgnoreCase);
+                    <button type="button" class="btn d-flex align-items-center" style="min-height:44px;gap:8px;border:@(chosen ? "3px solid #111" : "1px solid #999");" aria-pressed="@(chosen ? "true" : "false")" @onclick="() => Paint(shape, color)">
+                        <span style="width:20px;height:20px;background:@color;"></span>@name
+                    </button>
+                }
+            </div>
+        </fieldset>
+        <label class="d-flex align-items-center" style="gap:12px;min-height:44px;">
+            <input type="checkbox" class="form-check-input m-0" style="width:22px;height:22px;" @bind="shape.Dashed" @bind:after="Changed" />Gestrichelt
+        </label>
+        <label class="form-label" for="ca-comment">Kommentar</label>
+        <textarea id="ca-comment" class="form-control mb-2" rows="3" maxlength="500" @bind="shape.Comment" @bind:event="oninput" @bind:after="Changed"></textarea>
+    }
+    <ResetButton Label="Von der Karte löschen" Question="@($"„{Title}“ löschen?")" OnConfirmed="OnDelete" />
+</section>
+
+@code {
+    private static readonly (string Color, string Name)[] Colors = { ("#C8102E", "Rot"), ("#0057B8", "Blau"), ("#1E7B34", "Grün"), ("#B35C00", "Orange"), ("#111111", "Schwarz") };
+    private static readonly int[] Radii = { 10, 20, 30, 50, 75, 100, 150, 200, 300, 400, 500, 750, 1000, 1500, 2000, 3000 };
+
+    [Parameter, EditorRequired] public CommandAidMap Map { get; set; } = default!;
+    /// <summary>SketchSymbol oder SketchShape.</summary>
+    [Parameter, EditorRequired] public object Item { get; set; } = default!;
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter] public EventCallback OnChanged { get; set; }
+    [Parameter] public EventCallback OnDelete { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private Task Changed() => OnChanged.InvokeAsync();
+
+    private Task Paint(SketchShape shape, string color)
+    {
+        shape.Color = color;
+        return Changed();
+    }
+
+    /// <summary>Naechste Stufe; ein eingelesener Radius darf dazwischen liegen.</summary>
+    private Task Resize(SketchShape shape, int direction)
+    {
+        shape.Radius = direction > 0 ? Radii.FirstOrDefault(r => r > shape.Radius, shape.Radius) : Radii.LastOrDefault(r => r < shape.Radius, shape.Radius);
+        return Changed();
+    }
+}
