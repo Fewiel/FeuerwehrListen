@@ -132,7 +132,7 @@ Der Abschnitt steht neben `pages`. Die Kartendatei baut [`tools/karte/karte_baue
 aus freien Kartendaten; `lat`/`lon` sind dieselben Werte wie beim Bauen. Die Karte braucht keinen Kartendienst im
 Internet und bleibt nach dem ersten Öffnen im Speicher, bis die App geschlossen wird.
 
-* **Orte**: Ein angetippter Ort zeigt mögliche Bereitstellungsräume (`staging`) und Betreuungsräume (`care`) im
+* **Orte**: Ein angetippter Ort oder jede andere Stelle der Karte zeigt mögliche Bereitstellungsräume (`staging`) und Betreuungsräume (`care`) im
   Umkreis von 300, 500 oder 1000 m, die Entfernung in Luftlinie. Es sind nur die eingetragenen Vorschläge.
 * **Gefahrstoffausbreitung**: Antippen setzt die Einsatzstelle. Gezeichnet werden der Gefahrenbereich (Vorgabe
   50 m nach FwDV 500) und windabwärts eine Keule, so lang und an der breitesten Stelle so breit wie der

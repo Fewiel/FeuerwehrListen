@@ -48,7 +48,7 @@ else if (Notes.Loaded)
     <button class="btn btn-outline-primary mt-2 ca-noprint" style="min-height:44px;" @onclick='() => JS.InvokeVoidAsync("print")'><i class="bi bi-printer me-1"></i>Karte und Angaben drucken</button>
 
     @if (IsSpread) { <MapSpreadForm Input="input" HasForecast="Hour is not null" Hit="hit" /> }
-    else if (_selected is null) { <p class="mt-2 ca-noprint">Tippe auf einen Ort, um mögliche Bereitstellungs- und Betreuungsräume zu sehen.</p> }
+    else if (_selected is null) { <p class="mt-2 ca-noprint">Tippe auf einen Ort oder eine beliebige Stelle der Karte, um mögliche Bereitstellungs- und Betreuungsräume im Umkreis zu sehen.</p> }
     else { <MapPlaceDetails Place="_selected" Radius="Radius" OnRadius="SetRadius" Staging="staging" Care="care" OnClose="() => _selected = null" /> }
     <p class="small text-muted mt-3">Stand: @Notes.Now.ToString("dd.MM.yyyy, HH:mm") Uhr.@(Map.WeatherStation is null ? "" : " Winddaten: Deutscher Wetterdienst.")</p>
     <CommandAidPrintStyle />
@@ -112,8 +112,9 @@ else if (Notes.Loaded)
 
     private MapCanvas.Marker Mark(CommandAidPlace place)
     {
-        var kind = Map.Kinds.First(k => k.Id == place.Kind);
         var at = At(place);
+        if (place.Kind is null) return new(at.X, at.Y, "#C8102E", "X"); // frei gesetzte Stelle
+        var kind = Map.Kinds.First(k => k.Id == place.Kind);
         return new(at.X, at.Y, kind.Color, kind.Letter);
     }
 
@@ -128,9 +129,14 @@ else if (Notes.Loaded)
     {
         if (IsSpread) { await new SpreadInput(Notes, Hour).SetSourceAsync(tap.At); return; }
         var place = Shown.MinBy(p => At(p).DistanceTo(tap.At));
-        if (place is null || At(place).DistanceTo(tap.At) > Reach * tap.MetersPerPixel) return;
-        _selected = place;
-        await _canvas!.FocusAsync(At(place), Radius);
+        _selected = place is not null && At(place).DistanceTo(tap.At) <= Reach * tap.MetersPerPixel ? place : FreePlace(tap.At);
+        await _canvas!.FocusAsync(At(_selected), Radius);
+    }
+
+    private CommandAidPlace FreePlace(MapPoint at)
+    {
+        var (lat, lon) = MapGeometry.Position(Map, at);
+        return new() { Name = "Gewählte Stelle", Info = FormattableString.Invariant($"{lat:0.00000}, {lon:0.00000}"), Lat = lat, Lon = lon };
     }
 
     private async Task SetRadius(int radius)

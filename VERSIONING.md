@@ -83,3 +83,4 @@ Beim Erhöhen von MAJOR/MINOR wird der rechte Teil auf 0 gesetzt.
 * **3.22.0** – Führungshilfen: Lagedarstellung nach dem Vorbild von LAGEskizze: taktische Zeichen und Zeichnungen auf
   der Karte, mehrere Lagen, Export/Import und Druck
 * **3.22.1** – Führungshilfen: Lagedarstellung als Reiter der Karte statt als eigene Seite
+* **3.22.2** – Führungshilfen: Umkreis auf der Karte um jede beliebige Stelle, nicht nur um hinterlegte Orte
