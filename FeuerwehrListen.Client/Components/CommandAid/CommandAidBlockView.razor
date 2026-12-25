@@ -84,6 +84,9 @@
     case CommandAidBlock.Search:
         <CommandAidSearch Label="@(Block.Text!)" Entries="Block.Entries" />
         break;
+    case CommandAidBlock.FireIndex:
+        <FireIndexMaps />
+        break;
 }
 
 @code {

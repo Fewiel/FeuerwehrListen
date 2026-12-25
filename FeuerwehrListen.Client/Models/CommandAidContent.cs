@@ -84,10 +84,12 @@ public sealed class CommandAidBlock
     public const string Number = "number";
     /// <summary>Suchfeld ueber viele gleich aufgebaute Eintraege, z. B. Kurzwahlen je Kreis.</summary>
     public const string Search = "search";
+    /// <summary>Karten des Graslandfeuerindex vom Deutschen Wetterdienst.</summary>
+    public const string FireIndex = "fireIndex";
 
     public static readonly string[] Types =
         { Heading, Paragraph, Bullets, Facts, Letters, Picture, Phones, Websites, KeywordList, KeywordSearch, Link,
-            Checklist, Timer, Deadline, Number, Search };
+            Checklist, Timer, Deadline, Number, Search, FireIndex };
 
     public string Type { get; set; } = "";
     public string? Text { get; set; }
@@ -110,6 +112,9 @@ public sealed class CommandAidBlock
     /// <summary>Nur bei Type = "checklist".</summary>
     public CommandAidChecklist? List { get; set; }
 }
+
+/// <summary>Stand und Anzahl der Karten zum Graslandfeuerindex, die erste gilt fuer heute.</summary>
+public sealed record FireIndexInfo(DateTimeOffset Issued, int Maps);
 
 public sealed class CommandAidNumber
 {

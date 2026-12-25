@@ -63,6 +63,7 @@ Umlaute und Leerzeichen). Höchstens 60 MB, entpackt 120 MB. Enthält das Paket 
 | `deadline` | `id`, `text`, `minutes`, `items` (Hinweise) | Frist mit Restzeit, z. B. eine Meldefrist |
 | `number` | `id`, `text`, `max` | Auswahl einer Zahl als eigener Kasten |
 | `search` | `text` (Beschriftung), `entries` (`label`, `keys`, `rows`) | Suchfeld über viele Einträge, z. B. Kurzwahlen je Kreis; findet Kürzel aus `keys` und Text aus `label` |
+| `fireIndex` | – | Graslandfeuerindex: Karten des Deutschen Wetterdienstes für heute und die vier Folgetage. Der Server holt sie von `www.wettergefahren.de`; eine Stufe je Ort gibt es dort nicht. Die Quelle bitte unter `source` der Seite nennen |
 
 ### Checklisten
 

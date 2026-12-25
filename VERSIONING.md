@@ -79,3 +79,4 @@ Beim Erhöhen von MAJOR/MINOR wird der rechte Teil auf 0 gesetzt.
 * **3.19.2** – Führungshilfen: lange Seitentitel brechen auf dem Handy um
 * **3.20.0** – Führungshilfen: Versorgungsrechner nach eigenen Richtwerten und Suchfeld über viele Einträge
   (z. B. Kurzwahlen der Rufgruppen je Kreis)
+* **3.21.0** – Führungshilfen: Karten des Graslandfeuerindex vom Deutschen Wetterdienst

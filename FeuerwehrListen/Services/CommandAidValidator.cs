@@ -132,7 +132,7 @@ public static class CommandAidValidator
             case CommandAidBlock.KeywordList:
                 Required(block.Keywords.Count > 0 && block.Keywords.All(k => k.Name.Length > 0), "keywords/name");
                 break;
-            case CommandAidBlock.KeywordSearch:
+            case CommandAidBlock.KeywordSearch or CommandAidBlock.FireIndex:
                 break;
             case CommandAidBlock.Link:
                 target(where, block.Page);

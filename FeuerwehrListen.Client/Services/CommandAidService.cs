@@ -24,6 +24,13 @@ public sealed class CommandAidService
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException) { return new(); }
     }
 
+    /// <summary>Stand der Karten zum Graslandfeuerindex; null, wenn gerade keine abrufbar sind.</summary>
+    public async Task<FireIndexInfo?> GetFireIndexAsync()
+    {
+        try { return await _http.GetFromJsonAsync<FireIndexInfo?>("client-api/command-aid/fire-index"); }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException) { return null; }
+    }
+
     // Weg durch die Seiten, damit "Zurueck" auch nach einem Sprung (Checkliste -> andere Seite) stimmt.
     private readonly List<string> _trail = new();
 
@@ -38,6 +45,9 @@ public sealed class CommandAidService
         if (known >= 0) _trail.RemoveRange(known + 1, _trail.Count - known - 1);
         else _trail.Add(id);
     }
+
+    /// <summary>Karte eines Tages; der Stand in der Adresse holt eine neue Fassung am Browser-Speicher vorbei.</summary>
+    public static string FireIndexUrl(FireIndexInfo info, int day) => $"/client-api/command-aid/fire-index/{day}?v={info.Issued.ToUnixTimeSeconds()}";
 
     public static string FileUrl(string name) => "/client-api/command-aid/files/" + Uri.EscapeDataString(name);
 }

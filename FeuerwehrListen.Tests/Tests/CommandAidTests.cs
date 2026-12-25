@@ -118,6 +118,45 @@ public class CommandAidTests
         Assert.That((await _store.ImportAsync(new MemoryStream(export!), "paket.zip")).Ok, Is.True);
     }
 
+    // ---------------------------------------------------------- Graslandfeuerindex
+
+    [Test]
+    public async Task Graslandfeuerindex_liefert_heute_und_die_Folgetage()
+    {
+        var web = new Web(url => new byte[] { 0x89, 0x50, 0x4E, 0x47, (byte)url.Length });
+        var service = new FireIndexService(web, NullLogger<FireIndexService>.Instance);
+        Assert.That(await service.GetAsync(), Is.EqualTo(new FireIndexInfo(Web.Issued, 5)));
+        Assert.That(await service.MapAsync(4), Is.Not.Null);
+        Assert.That(await service.MapAsync(5), Is.Null);
+        Assert.That(web.Urls.Select(u => u.Split('/')[^1]), Is.EquivalentTo(new[]
+            { "glfi_stationen.png", "glfi_stationen1kl.png", "glfi_stationen2kl.png", "glfi_stationen3kl.png", "glfi_stationen4kl.png" }), "nur ein Abruf je Karte");
+    }
+
+    [Test]
+    public async Task Graslandfeuerindex_nimmt_keine_Fehlerseite_als_Karte()
+    {
+        var service = new FireIndexService(new Web(_ => Encoding.UTF8.GetBytes("<html/>")), NullLogger<FireIndexService>.Instance);
+        Assert.That(await service.GetAsync(), Is.Null);
+        Assert.That(await service.MapAsync(0), Is.Null);
+    }
+
+    private sealed class Web(Func<string, byte[]> answer) : HttpMessageHandler, IHttpClientFactory
+    {
+        public static readonly DateTimeOffset Issued = new(2026, 7, 1, 4, 0, 0, TimeSpan.Zero);
+        public System.Collections.Concurrent.ConcurrentBag<string> Urls { get; } = new();
+
+        public HttpClient CreateClient(string name) => new(this, false);
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            var url = request.RequestUri!.ToString();
+            Urls.Add(url);
+            var content = new ByteArrayContent(answer(url));
+            content.Headers.LastModified = Issued;
+            return Task.FromResult(new HttpResponseMessage { Content = content });
+        }
+    }
+
     private static MemoryStream Zip(params (string Name, string Text)[] files)
     {
         var ms = new MemoryStream();
