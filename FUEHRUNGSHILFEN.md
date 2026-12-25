@@ -62,6 +62,7 @@ Umlaute und Leerzeichen). Höchstens 60 MB, entpackt 120 MB. Enthält das Paket 
 | `timer` | `id`, `text` | Uhr mit Start und Ende, z. B. Menschenrettung; freiwillig `number` (`id`, `text`, `max`): Zahl in der Uhr, z. B. Kräfteansatz in Gruppen |
 | `deadline` | `id`, `text`, `minutes`, `items` (Hinweise) | Frist mit Restzeit, z. B. eine Meldefrist |
 | `number` | `id`, `text`, `max` | Auswahl einer Zahl als eigener Kasten |
+| `search` | `text` (Beschriftung), `entries` (`label`, `keys`, `rows`) | Suchfeld über viele Einträge, z. B. Kurzwahlen je Kreis; findet Kürzel aus `keys` und Text aus `label` |
 
 ### Checklisten
 
@@ -89,6 +90,7 @@ Punkts sind die Haken gespeichert.
 | `building` | Gebäudekontrolle: Haus aus Geschossen und Nutzungseinheiten, Antippen wechselt durchsucht / Brand / verraucht / offen |
 | `planning` | Einsatzplanung: Tabelle Priorität, Gefahr / Problem, Taktik, Umsetzung, Nachforderung |
 | `report` | Lageübersicht zur Seite in `topic`, z. B. `{ "id": "lage_brand", "title": "Lageübersicht", "tool": "report", "topic": "brand" }` |
+| `supply` | Versorgungsrechner: Getränke, Verpflegung, Ablösung und Fläche aus Einsatzdauer, Kräften und Fahrzeugen, siehe unten |
 | `map` | Karte mit Orten, Räumen und Gefahrstoffausbreitung, siehe unten |
 
 Jedes Werkzeug gibt es einmal: Alle Seiten, die darauf verweisen, zeigen dieselben Eingaben.
@@ -96,6 +98,21 @@ Jedes Werkzeug gibt es einmal: Alle Seiten, die darauf verweisen, zeigen dieselb
 Die **Lageübersicht** gibt nur wieder, was eingetragen ist, mit Uhrzeit; alles andere steht als „offen“ da.
 Sie folgt den Bausteinen der Seite: Checklisten, Uhr, Frist, Zahl und verlinkte Werkzeuge. Gedruckt oder als
 PDF gesichert wird sie über den Druckdialog des Geräts. Jede Seite mit Eingaben lässt sich auch einzeln drucken.
+
+### Versorgungsrechner
+
+```json
+"supply": {
+  "liters": 1, "litersHours": 1, "coldAfter": 3, "warmAfter": 5, "reliefAfter": 5, "areaFrom": 25, "areaTo": 50,
+  "units": [ { "people": 50, "name": "Eigene Verpflegungseinheit" } ]
+}
+```
+
+Der Abschnitt steht neben `pages`. Die Zahlen oben sind **nur Platzhalter**; die Richtwerte legt jede Feuerwehr selbst
+fest (Quelle in `source` der Seite nennen). `liters` gilt je Person für `litersHours` Stunden und wird für längere
+Einsätze je angefangenem Abschnitt fortgeschrieben. `coldAfter`, `warmAfter`, `reliefAfter`: Stunden bis Kalt- und
+Warmverpflegung und bis zur Ablösung. `areaFrom`/`areaTo`: m² je Fahrzeug, ohne sie entfällt die Fläche. Aus `units`
+nennt der Rechner die kleinste ausreichende Einheit.
 
 ### Karte
 

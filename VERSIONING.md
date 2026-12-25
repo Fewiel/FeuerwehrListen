@@ -77,3 +77,5 @@ Beim Erhöhen von MAJOR/MINOR wird der rechte Teil auf 0 gesetzt.
   Betreuungsräumen, Windvorhersage des DWD und grober Abschätzung der Gefahrstoffausbreitung, druckbar
 * **3.19.1** – Führungshilfen: Kräfteansatz in Gruppen direkt in der Uhr der Menschenrettung
 * **3.19.2** – Führungshilfen: lange Seitentitel brechen auf dem Handy um
+* **3.20.0** – Führungshilfen: Versorgungsrechner nach eigenen Richtwerten und Suchfeld über viele Einträge
+  (z. B. Kurzwahlen der Rufgruppen je Kreis)

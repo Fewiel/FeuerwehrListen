@@ -1,0 +1,12 @@
+@using FeuerwehrListen.Client.Models
+
+<div class="card mb-3"><div class="list-group list-group-flush">
+    @foreach (var row in Rows)
+    {
+        <div class="list-group-item"><div class="small text-muted">@row.Label</div><div class="ca-text">@row.Text</div></div>
+    }
+</div></div>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<CommandAidRow> Rows { get; set; } = default!;
+}

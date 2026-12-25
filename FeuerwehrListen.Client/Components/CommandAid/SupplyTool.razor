@@ -1,0 +1,64 @@
+@using FeuerwehrListen.Client.Models
+@inherits NotesComponent
+
+@if (Notes.Loaded)
+{
+    <p>Einsatzdauer und Zahl der Einsatzkräfte wählen.</p>
+    @foreach (var (label, key, choices) in Inputs.Where(i => i.Key != VehiclesKey || Guide.AreaTo > 0))
+    {
+        <label class="d-flex align-items-center mb-2" style="gap:12px;">
+            <span style="flex:1;">@label</span>
+            <select class="form-select text-center" style="width:110px;min-height:48px;" value="@Notes[key]" @onchange="e => Notes.SetAsync(key, e.Value?.ToString() ?? string.Empty)">
+                <option value="">–</option>
+                @foreach (var choice in choices) { <option value="@choice">@choice</option> }
+            </select>
+        </label>
+    }
+    @if (Number(HoursKey) is 0 || Number(PeopleKey) is 0) { <p class="mt-3">Für die Rechnung fehlen noch Einsatzdauer und Einsatzkräfte.</p> }
+    else
+    {
+        <div class="mt-3"><CommandAidFacts Rows="Results(new SupplyNeed(Guide, Number(HoursKey), Number(PeopleKey), Number(VehiclesKey)))" /></div>
+        <p class="small text-muted">Überschlag nach den hinterlegten Richtwerten. Der Richtwert für Getränke gilt für die ersten @Guide.LitersHours Stunden; längere Einsätze sind in Abschnitten von @Guide.LitersHours Stunden fortgeschrieben.</p>
+    }
+    @if (Notes.HasAny(Prefix)) { <ResetButton Label="Eingaben löschen" Question="Eingaben des Rechners löschen?" OnConfirmed="() => Notes.ClearAsync(Prefix)" /> }
+}
+
+@code {
+    private const string Prefix = "versorgungsrechner/";
+    private const string HoursKey = Prefix + "stunden";
+    private const string PeopleKey = Prefix + "kraefte";
+    private const string VehiclesKey = Prefix + "fahrzeuge";
+
+    private static readonly (string Label, string Key, int[] Choices)[] Inputs =
+    {
+        ("Einsatzdauer in Stunden", HoursKey, Enumerable.Range(1, 24).ToArray()),
+        ("Einsatzkräfte", PeopleKey, Enumerable.Range(1, 20).Select(i => i * 5).Concat(Enumerable.Range(1, 8).Select(i => 100 + i * 50)).ToArray()),
+        ("Fahrzeuge im Bereitstellungsraum", VehiclesKey, Enumerable.Range(1, 30).Concat(Enumerable.Range(1, 6).Select(i => 30 + i * 5)).ToArray())
+    };
+
+    [Parameter, EditorRequired] public CommandAidSupply Guide { get; set; } = default!;
+
+    private int Number(string key) => int.TryParse(Notes[key], out var n) ? n : 0;
+
+    private static List<CommandAidRow> Results(SupplyNeed need)
+    {
+        var g = need.Guide;
+        var rows = new List<CommandAidRow>
+        {
+            Row("Getränke", $"{need.Liters:#,0.#} Liter, das sind {need.Bottles:#,0} Flaschen zu 0,5 Liter"),
+            Row("Rechenweg Getränke", $"{g.Liters:0.#} Liter je Person für {g.LitersHours} Stunden, hier {need.Periods} {(need.Periods == 1 ? "Abschnitt" : "Abschnitte")} zu {g.LitersHours} Stunden für {need.People} Einsatzkräfte"),
+            Row("Kaltverpflegung", need.ColdMeals > 0 ? $"{need.ColdMeals} Portionen, ab {g.ColdAfter} Stunden Belastung" : $"erst ab {g.ColdAfter} Stunden Belastung"),
+            Row("Warmverpflegung", need.WarmMeals > 0 ? $"{need.WarmMeals} Portionen, ab {g.WarmAfter} Stunden Belastung" : $"erst ab {g.WarmAfter} Stunden Belastung"),
+            Row("Ablösung", need.Reliefs > 0
+                ? $"{need.Reliefs} {(need.Reliefs == 1 ? "Ablösung" : "Ablösungen")} nötig, zusammen {need.ReliefPeople} Einsatzkräfte, spätestens alle {g.ReliefAfter} Stunden"
+                : $"innerhalb von {g.ReliefAfter} Stunden keine Ablösung nötig")
+        };
+        if (g.Units.Count > 0)
+            rows.Add(Row("Einheit zur Verpflegung", need.Unit is { } unit ? $"{unit.Name}, versorgt bis {unit.People} Personen" : $"Mehr als {g.Units.Max(u => u.People)} Personen: mehrere Einheiten nötig"));
+        if (need.Vehicles > 0 && g.AreaTo > 0)
+            rows.Add(Row("Bereitstellungsraum", $"{need.Vehicles * g.AreaFrom:#,0} bis {need.Vehicles * g.AreaTo:#,0} m² für {need.Vehicles} {(need.Vehicles == 1 ? "Fahrzeug" : "Fahrzeuge")}"));
+        return rows;
+    }
+
+    private static CommandAidRow Row(string label, string text) => new() { Label = label, Text = text };
+}

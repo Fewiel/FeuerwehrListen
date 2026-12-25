@@ -43,6 +43,7 @@
         else if (_page.Tool == CommandAidPage.ToolBuilding) { <BuildingTool /> }
         else if (_page.Tool == CommandAidPage.ToolPlanning) { <PlanningTool /> }
         else if (_page.Tool == CommandAidPage.ToolMap) { <MapTool Map="_content.Map!" /> }
+        else if (_page.Tool == CommandAidPage.ToolSupply) { <SupplyTool Guide="_content.Supply!" /> }
         else
         {
             @foreach (var block in _page.Blocks) { <CommandAidBlockView Block="block" Content="_content" @key="block" /> }

@@ -123,6 +123,33 @@ public class OperationToolsTests
         Assert.That(Line().Items.Single(), Does.StartWith("3"));
     }
 
+    [TestCase(4, 1, 40, 80, 20, 20, 0)]
+    [TestCase(6, 2, 80, 160, 20, 20, 0)]
+    [TestCase(7, 2, 80, 160, 20, 20, 1)]
+    [TestCase(13, 4, 160, 320, 20, 20, 2)]
+    [TestCase(1, 1, 40, 80, 0, 0, 0)]
+    public void Versorgungsrechner_zaehlt_angefangene_Abschnitte(int hours, int periods, double liters, int bottles, int cold, int warm, int reliefs)
+    {
+        var guide = new CommandAidSupply { Liters = 2, LitersHours = 4, ColdAfter = 2, WarmAfter = 4, ReliefAfter = 6, Units = { new() { People = 100, Name = "B" }, new() { People = 20, Name = "A" } } };
+        var need = new SupplyNeed(guide, hours, 20, 0);
+        Assert.That((need.Periods, need.Liters, need.Bottles, need.ColdMeals, need.WarmMeals, need.Reliefs), Is.EqualTo((periods, liters, bottles, cold, warm, reliefs)));
+        Assert.That(need.Unit!.Name, Is.EqualTo("A"));
+        Assert.That((need with { People = 101 }).Unit, Is.Null);
+    }
+
+    [TestCase("mu", "Musterkreis,Musterstadt")]
+    [TestCase("st", "Neustadt,Musterkreis,Musterstadt")]
+    [TestCase("19", "Musterstadt")]
+    [TestCase("MS", "Musterstadt")]
+    [TestCase("x", "")]
+    [TestCase(" ", "")]
+    public void Suche_findet_Kuerzel_und_Bezeichnung(string typed, string expected)
+    {
+        var entries = new List<CommandAidEntry> { new() { Label = "Musterkreis", Keys = { "MU" } }, new() { Label = "Musterstadt", Keys = { "MS", "19" } }, new() { Label = "Neustadt", Keys = { "ST" } } };
+        var found = EntrySearch.Find(entries, typed).Select(e => e.Label);
+        Assert.That(string.Join(",", found), Is.EqualTo(expected));
+    }
+
     private sealed class NoBrowser : IJSRuntime
     {
         public ValueTask<T> InvokeAsync<T>(string identifier, object?[]? args) => new(default(T)!);

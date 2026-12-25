@@ -14,12 +14,7 @@
         <ul>@foreach (var item in Block.Items) { <li class="mb-1">@item</li> }</ul>
         break;
     case CommandAidBlock.Facts:
-        <div class="card mb-3"><div class="list-group list-group-flush">
-            @foreach (var row in Block.Rows)
-            {
-                <div class="list-group-item"><div class="small text-muted">@row.Label</div><div class="ca-text">@row.Text</div></div>
-            }
-        </div></div>
+        <CommandAidFacts Rows="Block.Rows" />
         break;
     case CommandAidBlock.Letters:
         <div class="card mb-3"><div class="list-group list-group-flush">
@@ -85,6 +80,9 @@
         break;
     case CommandAidBlock.Number:
         <NumberBlock Block="Block" />
+        break;
+    case CommandAidBlock.Search:
+        <CommandAidSearch Label="@(Block.Text!)" Entries="Block.Entries" />
         break;
 }
 

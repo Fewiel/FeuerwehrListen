@@ -1,0 +1,20 @@
+@using FeuerwehrListen.Client.Models
+
+<div class="mb-3">
+    <label class="form-label" for="@_id">@Label</label>
+    <input id="@_id" class="form-control form-control-lg" autocomplete="off" spellcheck="false" @bind="_typed" @bind:event="oninput" />
+</div>
+@{ var found = EntrySearch.Find(Entries, _typed); }
+@foreach (var entry in found)
+{
+    <h2>@entry.Label</h2>
+    <CommandAidFacts Rows="entry.Rows" />
+}
+@if (found.Count == 0 && !string.IsNullOrWhiteSpace(_typed)) { <p class="text-muted">Nichts gefunden.</p> }
+
+@code {
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter, EditorRequired] public List<CommandAidEntry> Entries { get; set; } = default!;
+    private readonly string _id = "ca-" + Guid.NewGuid().ToString("N");
+    private string _typed = "";
+}

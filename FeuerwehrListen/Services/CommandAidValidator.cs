@@ -67,8 +67,12 @@ public static class CommandAidValidator
                 errors.Add($"{where}: Das Werkzeug „{page.Tool}“ gibt es nicht. Erlaubt: {string.Join(", ", CommandAidPage.Tools)}.");
             if (page.Tool == CommandAidPage.ToolReport) Target(where, page.Topic);
             if (page.Tool == CommandAidPage.ToolMap && content.Map == null) errors.Add($"{where}: Für die Karte fehlt der Abschnitt „map“.");
+            if (page.Tool == CommandAidPage.ToolSupply && content.Supply == null) errors.Add($"{where}: Für den Rechner fehlt der Abschnitt „supply“.");
             foreach (var block in page.Blocks) CheckBlock(where, block, errors, lists, Target, File);
         }
+        if (content.Supply is { } s && (s.Liters <= 0 || s.LitersHours < 1 || s.ColdAfter < 1 || s.WarmAfter < 1 || s.ReliefAfter < 1 || s.AreaFrom < 0 || s.AreaTo < s.AreaFrom))
+            errors.Add("supply: „liters“, „litersHours“, „coldAfter“, „warmAfter“ und „reliefAfter“ müssen größer als 0 sein, „areaTo“ mindestens „areaFrom“.");
+        if (content.Supply != null && content.Supply.Units.Any(u => u.People < 1 || string.IsNullOrWhiteSpace(u.Name))) errors.Add("supply: Jede Einheit braucht „people“ und „name“.");
         if (content.Map != null) CheckMap(content.Map, errors, File);
         return errors;
     }
@@ -146,6 +150,10 @@ public static class CommandAidValidator
                 break;
             case CommandAidBlock.Number:
                 Required(Id.IsMatch(block.Id ?? "") && !string.IsNullOrWhiteSpace(block.Text) && block.Max is > 0 and <= 20, "id/text/max");
+                break;
+            case CommandAidBlock.Search:
+                Required(!string.IsNullOrWhiteSpace(block.Text), "text (Beschriftung)");
+                Required(block.Entries.Count > 0 && block.Entries.All(e => e.Label.Length > 0 && e.Rows.Count > 0), "entries/label/rows");
                 break;
             default:
                 errors.Add($"{where}: Die Blockart „{block.Type}“ gibt es nicht. Erlaubt: {string.Join(", ", CommandAidBlock.Types)}.");

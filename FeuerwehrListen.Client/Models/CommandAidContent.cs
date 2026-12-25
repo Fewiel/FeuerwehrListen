@@ -19,6 +19,8 @@ public sealed class CommandAidContent
     public List<CommandAidPage> Pages { get; set; } = new();
     /// <summary>Angaben fuer das Werkzeug "map".</summary>
     public CommandAidMap? Map { get; set; }
+    /// <summary>Richtwerte fuer das Werkzeug "supply".</summary>
+    public CommandAidSupply? Supply { get; set; }
 
     public CommandAidPage? Page(string? id) => Pages.FirstOrDefault(p => p.Id == id);
 
@@ -52,7 +54,8 @@ public sealed class CommandAidPage
     public const string ToolPlanning = "planning";
     public const string ToolReport = "report";
     public const string ToolMap = "map";
-    public static readonly string[] Tools = { ToolPersons, ToolBuilding, ToolPlanning, ToolReport, ToolMap };
+    public const string ToolSupply = "supply";
+    public static readonly string[] Tools = { ToolPersons, ToolBuilding, ToolPlanning, ToolReport, ToolMap, ToolSupply };
 
     public bool IsMenu => Entries.Count > 0;
     public bool IsDocument => File != null || Images.Count > 0;
@@ -79,10 +82,12 @@ public sealed class CommandAidBlock
     public const string Deadline = "deadline";
     /// <summary>Auswahl einer Zahl von 1 bis Max.</summary>
     public const string Number = "number";
+    /// <summary>Suchfeld ueber viele gleich aufgebaute Eintraege, z. B. Kurzwahlen je Kreis.</summary>
+    public const string Search = "search";
 
     public static readonly string[] Types =
         { Heading, Paragraph, Bullets, Facts, Letters, Picture, Phones, Websites, KeywordList, KeywordSearch, Link,
-            Checklist, Timer, Deadline, Number };
+            Checklist, Timer, Deadline, Number, Search };
 
     public string Type { get; set; } = "";
     public string? Text { get; set; }
@@ -100,6 +105,8 @@ public sealed class CommandAidBlock
     /// <summary>Nur bei Type = "timer": Auswahl einer Zahl in der Uhr, z. B. der Kraefteansatz in Gruppen.</summary>
     [JsonPropertyName("number")]
     public CommandAidNumber? Choice { get; set; }
+    /// <summary>Nur bei Type = "search".</summary>
+    public List<CommandAidEntry> Entries { get; set; } = new();
     /// <summary>Nur bei Type = "checklist".</summary>
     public CommandAidChecklist? List { get; set; }
 }
