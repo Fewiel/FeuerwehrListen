@@ -1,0 +1,18 @@
+@implements IDisposable
+
+@* Zeichnet den Inhalt jede Sekunde neu, solange Running gesetzt ist. *@
+@ChildContent
+
+@code {
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public bool Running { get; set; }
+    private System.Threading.Timer? _timer;
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (Running) _timer ??= new(_ => InvokeAsync(StateHasChanged), null, 1000, 1000);
+        else { _timer?.Dispose(); _timer = null; }
+    }
+
+    public void Dispose() => _timer?.Dispose();
+}

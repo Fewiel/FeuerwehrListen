@@ -70,6 +70,18 @@
             <a class="btn btn-primary w-100 mb-3" style="min-height:52px;display:flex;align-items:center;justify-content:center;" href="/fuehrungshilfen/@target.Id">@target.Title</a>
         }
         break;
+    case CommandAidBlock.Checklist:
+        <ChecklistBlock List="@Block.List" Content="Content" />
+        break;
+    case CommandAidBlock.Timer:
+        <TimerBlock Id="@Block.Id" Title="@Block.Text" />
+        break;
+    case CommandAidBlock.Deadline:
+        <DeadlineBlock Block="Block" />
+        break;
+    case CommandAidBlock.Number:
+        <NumberBlock Block="Block" />
+        break;
 }
 
 @code {

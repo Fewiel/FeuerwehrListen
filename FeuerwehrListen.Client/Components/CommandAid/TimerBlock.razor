@@ -1,0 +1,34 @@
+@inject OperationNotes Notes
+
+@if (Notes.Loaded)
+{
+    var times = new OperationTimes(Notes, Id!);
+    <section class="ca-panel">
+        <h2 class="mt-0">@Title</h2>
+        @if (times.Start is not { } start)
+        {
+            <button class="btn btn-primary ca-big" @onclick="() => times.SetStartAsync(Notes.Now)">@Title gestartet</button>
+            <StartTimeInput Label="Startzeit eingeben" Latest="Notes.Now" OnPicked="times.SetStartAsync" />
+        }
+        else
+        {
+            <SecondTicker Running="times.End is null">
+                <div class="ca-clock" style="@(times.End is null ? "color:#C8102E;" : "")">@OperationTimes.Format((times.End ?? Notes.Now) - start)</div>
+            </SecondTicker>
+            <div>Gestartet um @start.ToString("HH:mm") Uhr</div>
+            @if (times.End is { } end)
+            {
+                <div>Beendet um @end.ToString("HH:mm") Uhr</div>
+                <button class="btn btn-link px-0" style="min-height:44px;" @onclick="() => times.SetEndAsync(null)">Ende zurücknehmen</button>
+            }
+            else { <button class="btn btn-primary ca-big" @onclick="() => times.SetEndAsync(Notes.Now)">@Title beendet</button> }
+            <StartTimeInput Label="Startzeit ändern" Latest="times.End ?? Notes.Now" Current="start" OnPicked="times.SetStartAsync" />
+            <ResetButton Label="Uhr zurücksetzen" Question="Start und Ende löschen?" OnConfirmed="times.ClearAsync" />
+        }
+    </section>
+}
+
+@code {
+    [Parameter, EditorRequired] public string? Id { get; set; }
+    [Parameter, EditorRequired] public string? Title { get; set; }
+}

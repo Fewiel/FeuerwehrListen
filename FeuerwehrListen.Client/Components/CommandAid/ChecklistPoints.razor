@@ -1,0 +1,65 @@
+@using FeuerwehrListen.Client.Models
+@inject OperationNotes Notes
+
+@* Punkte einer Checkliste; Unterlisten erscheinen eingerueckt, solange ihr Punkt abgehakt ist. *@
+@if (List.Note is not null) { <div class="small text-muted px-3 pt-2">@List.Note</div> }
+@for (var i = 0; i < List.Points.Count; i++)
+{
+    var point = List.Points[i];
+    var state = ChecklistState.Get(Notes, List, point);
+    var target = Content.Page(point.Page);
+    <div @key="point.Text">
+        @if (point.Heading is not null) { <h2 class="px-3 pt-2 mb-1">@point.Heading</h2> }
+        <div class="ca-point">
+            <button type="button" class="ca-check" style="@(target is null ? "" : "flex:none;padding-right:14px;")" role="@(List.OneOf ? "radio" : "checkbox")" aria-checked="@Aria(state)" aria-label="@Label(point, state)"
+                    @onclick="() => ChecklistState.AdvanceAsync(Notes, List, point)">
+                <i class="bi @Icon(state)" style="color:@Color(state);"></i>
+                @if (target is null) { <span>@Body(point, i)</span> }
+            </button>
+            @if (target is not null)
+            {
+                <a class="ca-goto" href="/fuehrungshilfen/@target.Id"><span>@Body(point, i)<DeadlineState Page="target" /></span><i class="bi bi-chevron-right" style="color:#C8102E;"></i></a>
+            }
+        </div>
+        @if (point.Sub is not null && state == PointState.Done)
+        {
+            <div style="margin-left:28px;border-left:3px solid #E5E1DB;"><ChecklistPoints List="point.Sub" Content="Content" /></div>
+        }
+    </div>
+}
+@if (List.FreeText is not null)
+{
+    <div class="px-3 pb-3 pt-1">
+        <label class="form-label small" for="@($"ca-{List.Id}")">@List.FreeText</label>
+        <input id="@($"ca-{List.Id}")" class="form-control" value="@Notes[ChecklistState.FreeTextKey(List)]"
+               @onchange="e => Notes.SetAsync(ChecklistState.FreeTextKey(List), e.Value?.ToString() ?? string.Empty)" />
+    </div>
+}
+
+<style>
+    .ca-point { display: flex; border-top: 1px solid #F0EEEB; }
+    .ca-check { display: flex; align-items: flex-start; gap: 14px; flex: 1; min-width: 0; min-height: 52px; padding: 12px 16px; border: 0; background: transparent; color: inherit; text-align: left; }
+    .ca-check i { font-size: 1.5rem; line-height: 1.1; }
+    .ca-check span, .ca-goto span { min-width: 0; overflow-wrap: anywhere; }
+    .ca-goto { display: flex; align-items: center; justify-content: space-between; flex: 1; min-width: 0; padding: 12px 16px 12px 0; color: inherit; text-decoration: none; }
+</style>
+
+@code {
+    [Parameter, EditorRequired] public CommandAidChecklist List { get; set; } = default!;
+    [Parameter, EditorRequired] public CommandAidContent Content { get; set; } = default!;
+
+    private RenderFragment Body(CommandAidPoint point, int index) =>
+        @<text><span style="display:block;@(point.Detail is null ? "" : "font-weight:700;")">@(List.Numbered ? $"{index + 1}. " : "")@point.Text</span>
+          @if (point.Detail is not null) { <span class="ca-text small" style="display:block;">@point.Detail</span> }</text>;
+
+    private string Icon(PointState s) => s switch
+    {
+        PointState.Done => List.OneOf ? "bi-record-circle-fill" : "bi-check-square-fill",
+        PointState.NotNeeded => "bi-x-square",
+        _ => List.OneOf ? "bi-circle" : "bi-square"
+    };
+
+    private static string Color(PointState s) => s switch { PointState.Done => "#1E7A3C", PointState.NotNeeded => "#C8102E", _ => "#5C5853" };
+    private static string Aria(PointState s) => s switch { PointState.Done => "true", PointState.NotNeeded => "mixed", _ => "false" };
+    private static string Label(CommandAidPoint p, PointState s) => p.Text + (s == PointState.NotNeeded ? ", nicht erforderlich" : "");
+}

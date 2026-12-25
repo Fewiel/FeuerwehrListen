@@ -69,3 +69,5 @@ Beim Erhöhen von MAJOR/MINOR wird der rechte Teil auf 0 gesetzt.
   übernimmt (Dienstplan aus einer Excel-Datei auf OneDrive, eigener Bereich je Mitglied/Benutzer/Gerät)
 * **3.16.0** – Führungshilfen: eigene Unterlagen für die Einsatzleitung im Mitgliederbereich (Alarmstichworte,
   Nachalarmierung, Telefonnummern, Merkregeln, Merkblätter), als Paket in den Einstellungen einzuspielen
+* **3.17.0** – Führungshilfen: Checklisten mit Unterpunkten („erledigt“ / „nicht erforderlich“), Uhr für die
+  Menschenrettung, Meldefrist mit Restzeit auf jeder Seite, Kräfteansatz; Eingaben bleiben auf dem Gerät

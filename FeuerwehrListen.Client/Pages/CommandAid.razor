@@ -4,6 +4,8 @@
 @using System.Net
 @using FeuerwehrListen.Client.Models
 @inject CommandAidService Service
+@inject OperationNotes Notes
+@implements IDisposable
 
 <PageTitle>@(_page?.Title ?? "Führungshilfen")</PageTitle>
 
@@ -17,8 +19,10 @@
     else if (_content is null) { <p><em>Lade…</em></p> }
     else if (PageId is null)
     {
+        <DeadlineBand Content="_content" />
         <h1 class="mb-3">@_content.Title</h1>
         <CommandAidMenu Pages="Pages(_content.Start)" />
+        <NewOperationButton />
         @if (_content.Status is not null) { <p class="small text-muted">@_content.Status</p> }
     }
     else if (_page is null)
@@ -29,7 +33,9 @@
     else
     {
         <a href="@BackHref" class="ca-back"><i class="bi bi-chevron-left me-1"></i>@BackTitle</a>
+        <DeadlineBand Content="_content" Page="_page" />
         <h1 class="mb-3">@_page.Title</h1>
+        @if (Notes.SaveFailed) { <div class="alert alert-danger">Der Browser speichert die Eingaben gerade nicht. Beim Schließen der App gehen sie verloren.</div> }
         @if (_page.IsMenu) { <CommandAidMenu Pages="Pages(_page.Entries)" /> }
         else if (_page.IsDocument) { <CommandAidDocument Page="_page" @key="_page.Id" /> }
         else
@@ -46,6 +52,9 @@
     .ca-row > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
     .ca-row > i { color: #C8102E; font-size: 1.2rem; }
     .ca-text { white-space: pre-line; overflow-wrap: anywhere; }
+    .ca-panel { background: #fff; border: 1px solid #E5E1DB; border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+    .ca-clock { font-size: 2.4rem; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
+    .ca-big { width: 100%; min-height: 56px; font-weight: 600; margin-top: 10px; }
     .ca h2 { font-size: 1.2rem; margin: 20px 0 8px; }
 </style>
 
@@ -61,6 +70,18 @@
         if (_content is null) await Load();
         else Show();
     }
+
+    protected override void OnInitialized() => Notes.Changed += Refresh;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // Neu lesen, auch wenn der Dienst schon Daten hat: ein zweites Fenster kann sie geaendert haben.
+        if (firstRender) await Notes.LoadAsync();
+    }
+
+    private void Refresh() => InvokeAsync(StateHasChanged);
+
+    public void Dispose() => Notes.Changed -= Refresh;
 
     private async Task Load()
     {

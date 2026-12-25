@@ -1,0 +1,35 @@
+@* Nachtraegliches Eingeben einer Startzeit (nur Uhrzeit; ueber Mitternacht gilt der Vortag). *@
+@if (!_open) { <button class="btn btn-link px-0" style="min-height:44px;" @onclick="Open">@Label</button> }
+else
+{
+    <div class="d-flex align-items-center flex-wrap mt-2" style="gap:8px;">
+        <input type="time" class="form-control" style="width:auto;min-height:44px;" aria-label="Uhrzeit" @bind="_time" @bind:format="HH:mm" />
+        <button class="btn btn-primary" style="min-height:44px;" @onclick="Apply">Übernehmen</button>
+        <button class="btn btn-outline-secondary" style="min-height:44px;" @onclick="() => _open = false">Abbrechen</button>
+    </div>
+    @if (_rejected) { <div class="text-danger mt-1">Die Startzeit muss vor jetzt und vor dem Ende liegen, höchstens 12 Stunden.</div> }
+}
+
+@code {
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter, EditorRequired] public DateTimeOffset Latest { get; set; }
+    [Parameter] public DateTimeOffset? Current { get; set; }
+    [Parameter] public EventCallback<DateTimeOffset> OnPicked { get; set; }
+
+    private bool _open, _rejected;
+    private TimeOnly _time;
+
+    private void Open()
+    {
+        _time = TimeOnly.FromDateTime((Current ?? Latest).DateTime);
+        _rejected = false;
+        _open = true;
+    }
+
+    private async Task Apply()
+    {
+        if (OperationTimes.StartFor(_time, Latest) is not { } start) { _rejected = true; return; }
+        _open = false;
+        await OnPicked.InvokeAsync(start);
+    }
+}

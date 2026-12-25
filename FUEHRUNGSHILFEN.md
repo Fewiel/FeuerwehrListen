@@ -57,6 +57,35 @@ Umlaute und Leerzeichen). Höchstens 60 MB, entpackt 120 MB. Enthält das Paket 
 | `keywords` | `keywords` (`name`, `group`, `forces`, `others`) | Alarmstichworte |
 | `keywordSearch` | – | Nachalarmierung |
 | `link` | `page` | Schaltfläche zu einer Seite |
+| `checklist` | `list` (siehe unten) | Checkliste |
+| `timer` | `id`, `text` | Uhr mit Start und Ende, z. B. Menschenrettung |
+| `deadline` | `id`, `text`, `minutes`, `items` (Hinweise) | Frist mit Restzeit, z. B. eine Meldefrist |
+| `number` | `id`, `text`, `max` | Auswahl einer Zahl, z. B. Kräfteansatz in Gruppen |
+
+### Checklisten
+
+```json
+{ "type": "checklist", "list": {
+    "id": "einsatz", "canSkip": true,
+    "points": [
+      { "text": "Erster Punkt", "detail": "Erläuterung" },
+      { "text": "Mit Unterpunkten", "sub": { "id": "einsatz_unter", "title": "Unterpunkte", "points": [ { "text": "A" } ] } },
+      { "text": "Mit eigener Seite", "heading": "Zwischenüberschrift", "page": "meldung" }
+    ] } }
+```
+
+`canSkip`: zweites Antippen setzt ein rotes X für „nicht erforderlich“. `oneOf`: es gilt immer nur ein Punkt.
+`numbered`, `note` (Hinweis darüber) und `freeText` (Beschriftung eines Textfelds) sind freiwillig. Unterpunkte
+klappen auf, sobald der Punkt abgehakt ist. Jede Liste braucht eine eigene `id`: unter ihr und dem Text des
+Punkts sind die Haken gespeichert.
+
+## Eingaben im Einsatz
+
+Haken, Zeiten und Zahlen bleiben **im Browser des Geräts** (localStorage, Schlüssel `fw-einsatznotizen`) und gehen
+nicht an den Server. Zwei Geräte zeigen also nicht dieselben Eingaben, und das Abmelden löscht sie nicht. „Neuer
+Einsatz“ auf der Startseite der Führungshilfen löscht alles nach Rückfrage. Ist die App einmal geöffnet, laufen
+Blättern und Eintragen auch ohne Netz weiter; zum Starten der App ist Netz nötig. Fristen lösen bei gesperrtem
+Handy keinen Alarm aus.
 
 **Nachalarmierung** vergleicht nur zwei Zeilen der eigenen Tabelle: das eingegebene Stichwort und das nächste
 derselben Reihe (gleiche Buchstaben, nächsthöhere Zahl, z. B. F3 → F4; Zusätze wie `F3_Zusatz` zählen zu F3).

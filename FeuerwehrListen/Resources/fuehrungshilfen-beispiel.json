@@ -2,8 +2,31 @@
   "format": 1,
   "title": "Führungshilfen",
   "status": "Beispielinhalte – bitte durch eigene, freigegebene Unterlagen ersetzen.",
-  "start": ["alarm", "nachschlagen"],
+  "start": ["checklisten", "alarm", "nachschlagen"],
   "pages": [
+    { "id": "checklisten", "title": "Checklisten", "entries": ["checkliste_beispiel"] },
+    {
+      "id": "checkliste_beispiel", "title": "Beispiel-Checkliste",
+      "blocks": [
+        {
+          "type": "checklist",
+          "list": {
+            "id": "beispiel", "canSkip": true,
+            "points": [
+              { "text": "Erster Punkt" },
+              { "text": "Punkt mit Unterpunkten", "sub": { "id": "beispiel_unterpunkte", "title": "Unterpunkte", "canSkip": true, "freeText": "Sonstiges", "points": [{ "text": "Unterpunkt A" }, { "text": "Unterpunkt B" }] } },
+              { "text": "Punkt mit eigener Seite", "page": "meldung" }
+            ]
+          }
+        },
+        { "type": "timer", "id": "rettung", "text": "Menschenrettung" },
+        { "type": "number", "id": "kraefte", "text": "Kräfteansatz in Gruppen", "max": 4 }
+      ]
+    },
+    {
+      "id": "meldung", "title": "Meldung mit Frist",
+      "blocks": [{ "type": "deadline", "id": "meldung", "text": "Meldung", "minutes": 30, "items": ["Beispiel für eine Frist. Dauer und Text legt ihr selbst fest."] }]
+    },
     { "id": "alarm", "title": "Alarm und Kräfte", "entries": ["stichworte", "nachalarmierung", "telefon"] },
     {
       "id": "stichworte", "title": "Alarmstichworte (AAO)", "source": "Beispiel, keine echte Alarm- und Ausrückeordnung",

@@ -1,0 +1,43 @@
+@using FeuerwehrListen.Client.Models
+@inject OperationNotes Notes
+
+@if (Notes.Loaded)
+{
+    var times = new OperationTimes(Notes, Block.Id!);
+    <section class="ca-panel">
+        <h2 class="mt-0">Frist: @Block.Minutes Minuten</h2>
+        @if (times.Start is not { } start)
+        {
+            @foreach (var line in Block.Items) { <p>@line</p> }
+            <button class="btn btn-primary ca-big" @onclick="() => times.SetStartAsync(Notes.Now)">@Block.Minutes Minuten starten</button>
+            <StartTimeInput Label="Startzeit eingeben" Latest="Notes.Now" OnPicked="times.SetStartAsync" />
+        }
+        else
+        {
+            var until = times.Until(Block.Minutes)!.Value;
+            @if (times.End is { } sent)
+            {
+                <div class="fw-bold" style="font-size:1.4rem;">Abgesetzt um @sent.ToString("HH:mm") Uhr</div>
+                <div>Gestartet um @start.ToString("HH:mm") Uhr, Frist bis @until.ToString("HH:mm") Uhr</div>
+                <button class="btn btn-link px-0" style="min-height:44px;" @onclick="() => times.SetEndAsync(null)">Zurücknehmen</button>
+            }
+            else
+            {
+                <SecondTicker Running="true">
+                    @{ var left = until - Notes.Now; }
+                    <div class="ca-clock" style="color:#C8102E;">@(left > TimeSpan.Zero ? OperationTimes.Format(left) : "Abgelaufen")</div>
+                    @if (left <= TimeSpan.Zero) { <div class="fw-semibold">seit @OperationTimes.Format(-left)</div> }
+                </SecondTicker>
+                <div>Gestartet um @start.ToString("HH:mm") Uhr, Meldung spätestens um @until.ToString("HH:mm") Uhr</div>
+                <div class="small text-muted">Kein Alarm bei gesperrtem Handy. Die Restzeit steht oben auf allen Seiten der Führungshilfen.</div>
+                <button class="btn btn-primary ca-big" @onclick="() => times.SetEndAsync(Notes.Now)">@Block.Text abgesetzt</button>
+            }
+            <StartTimeInput Label="Startzeit ändern" Latest="times.End ?? Notes.Now" Current="start" OnPicked="times.SetStartAsync" />
+            <ResetButton Label="Frist zurücksetzen" Question="Start und Absetzen löschen?" OnConfirmed="times.ClearAsync" />
+        }
+    </section>
+}
+
+@code {
+    [Parameter, EditorRequired] public CommandAidBlock Block { get; set; } = default!;
+}

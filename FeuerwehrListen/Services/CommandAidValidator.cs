@@ -52,6 +52,7 @@ public static class CommandAidValidator
         void Target(string where, string? id) { if (id == null || !ids.Contains(id)) errors.Add($"{where}: Die Seite „{id}“ gibt es nicht."); }
         void File(string where, string name) { if (!files.Contains(name)) errors.Add($"{where}: Die Datei „{name}“ fehlt im Paket."); }
 
+        var lists = new HashSet<string>();
         foreach (var id in content.Start) Target("start", id);
         foreach (var page in content.Pages)
         {
@@ -60,12 +61,12 @@ public static class CommandAidValidator
             foreach (var id in page.Entries) Target(where, id);
             if (page.File != null) File(where, page.File);
             foreach (var name in page.Images) File(where, name);
-            foreach (var block in page.Blocks) CheckBlock(where, block, errors, Target, File);
+            foreach (var block in page.Blocks) CheckBlock(where, block, errors, lists, Target, File);
         }
         return errors;
     }
 
-    private static void CheckBlock(string where, CommandAidBlock block, List<string> errors, Action<string, string?> target, Action<string, string> file)
+    private static void CheckBlock(string where, CommandAidBlock block, List<string> errors, HashSet<string> lists, Action<string, string?> target, Action<string, string> file)
     {
         void Required(bool ok, string field) { if (!ok) errors.Add($"{where}: Im Block „{block.Type}“ fehlt „{field}“."); }
         switch (block.Type)
@@ -101,9 +102,37 @@ public static class CommandAidValidator
             case CommandAidBlock.Link:
                 target(where, block.Page);
                 break;
+            case CommandAidBlock.Checklist:
+                Required(block.List != null, "list");
+                if (block.List != null) CheckList(where, block.List, errors, lists, target);
+                break;
+            case CommandAidBlock.Timer:
+                Required(Id.IsMatch(block.Id ?? "") && !string.IsNullOrWhiteSpace(block.Text), "id/text");
+                break;
+            case CommandAidBlock.Deadline:
+                Required(Id.IsMatch(block.Id ?? "") && !string.IsNullOrWhiteSpace(block.Text) && block.Minutes is > 0 and <= 720, "id/text/minutes");
+                break;
+            case CommandAidBlock.Number:
+                Required(Id.IsMatch(block.Id ?? "") && !string.IsNullOrWhiteSpace(block.Text) && block.Max is > 0 and <= 20, "id/text/max");
+                break;
             default:
                 errors.Add($"{where}: Die Blockart „{block.Type}“ gibt es nicht. Erlaubt: {string.Join(", ", CommandAidBlock.Types)}.");
                 break;
+        }
+    }
+
+    private static void CheckList(string where, CommandAidChecklist list, List<string> errors, HashSet<string> lists, Action<string, string?> target)
+    {
+        where += $", Checkliste „{list.Id}“";
+        if (!Id.IsMatch(list.Id)) errors.Add($"{where}: Die id fehlt oder enthält unerlaubte Zeichen.");
+        else if (!lists.Add(list.Id)) errors.Add($"{where}: Die id gibt es doppelt.");
+        if (list.Points.Count == 0) errors.Add($"{where}: Es gibt keine Punkte.");
+        foreach (var twice in list.Points.GroupBy(p => p.Text).Where(g => g.Key.Length == 0 || g.Count() > 1))
+            errors.Add($"{where}: Der Punkt „{twice.Key}“ ist leer oder doppelt.");
+        foreach (var point in list.Points)
+        {
+            if (point.Page != null) target(where, point.Page);
+            if (point.Sub != null) CheckList(where, point.Sub, errors, lists, target);
         }
     }
 

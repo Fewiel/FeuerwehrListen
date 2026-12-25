@@ -72,6 +72,7 @@ public class CommandAidTests
     [TestCase("""{ "format": 1, "title": "T", "start": ["a"], "pages": [ { "id": "a", "title": "A", "blocks": [ { "type": "websites", "rows": [ { "label": "x", "url": "javascript:alert(1)" } ] } ] } ] }""", "javascript")]
     [TestCase("""{ "format": 1, "title": "T", "start": ["a"], "pages": [ { "id": "a", "title": "A", "blocks": [ { "type": "phones", "rows": [ { "label": "x", "text": "abc" } ] } ] } ] }""", "abc")]
     [TestCase("""{ "format": 1, "title": "T", "start": ["a"], "pages": [ { "id": "a", "title": "A", "blocks": [ { "type": "tabelle" } ] } ] }""", "tabelle")]
+    [TestCase("""{ "format": 1, "title": "T", "start": ["a"], "pages": [ { "id": "a", "title": "A", "blocks": [ { "type": "checklist", "list": { "id": "l", "points": [ { "text": "P" }, { "text": "P" } ] } } ] } ] }""", "doppelt")]
     public void Fehler_nennt_die_Stelle(string json, string expected) =>
         Assert.That(CommandAidValidator.Check(CommandAidValidator.Parse(json), new HashSet<string>()), Has.Some.Contains(expected));
 

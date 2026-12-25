@@ -1,0 +1,22 @@
+@if (!_confirm) { <div><button class="btn btn-link px-0" style="min-height:44px;" @onclick="() => _confirm = true">@Label</button></div> }
+else
+{
+    <div class="d-flex align-items-center flex-wrap" style="gap:8px;">
+        <span>@Question</span>
+        <button class="btn btn-danger" style="min-height:44px;" @onclick="Confirm">Löschen</button>
+        <button class="btn btn-outline-secondary" style="min-height:44px;" @onclick="() => _confirm = false">Abbrechen</button>
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter, EditorRequired] public string Question { get; set; } = "";
+    [Parameter] public EventCallback OnConfirmed { get; set; }
+    private bool _confirm;
+
+    private async Task Confirm()
+    {
+        _confirm = false;
+        await OnConfirmed.InvokeAsync();
+    }
+}
