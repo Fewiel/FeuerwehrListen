@@ -1,0 +1,18 @@
+@* Druckansicht der Fuehrungshilfen: nur der Inhalt, ohne App-Huelle und Bedienelemente. *@
+<style>
+    @@media print {
+        @@page { size: A4 @(Wide ? "landscape" : "portrait"); margin: 14mm; }
+        /* Die App-Huelle scrollt innen - zum Drucken muss sie sich aufklappen, sonst kommt nur eine Seite. */
+        html, body, .fwm-shell, .fwm-scroll, .tw-shell { height: auto !important; overflow: visible !important; display: block !important; background: #fff !important; }
+        .fwm-head, .fwm-tabs, .tw-appbar, .ca-back, .ca-noprint, .ca > a { display: none !important; }
+        .fwm-main, .content, .ca { padding: 0 !important; margin: 0 !important; max-width: none !important; background: #fff !important; }
+        .ca-report { padding: 0; font-size: 11pt; }
+        .ca h2, .ca-line .l { break-after: avoid; }
+        .ca-house, .ca-persons, .ca-plan tr, .ca fieldset { break-inside: avoid; }
+        .ca-plan { min-width: 0; }
+    }
+</style>
+
+@code {
+    [Parameter] public bool Wide { get; set; }
+}

@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 # QA im Browser (Playwright): Ausweis, Einstellungen, Passwort-Vergabe, Server-Modus. Aufruf: python3 tools/qa-browser.py <Screenshot-Ordner>
-import json, sys
+import json, os, sys
 from playwright.sync_api import sync_playwright
-LAN='http://192.168.2.81:5180'; LOCAL='http://127.0.0.1:5180'; PW='Feuerwehr2026!'
+LAN='http://192.168.2.81:5180'; PW='Feuerwehr2026!'; ADMIN_PW=os.environ.get('FWL_ADMIN_PW','admin'); DEVICE_PW='Geraet2026!'
 OUT=sys.argv[1]; errors=[]; results=[]
 def res(name, ok, info=''): results.append(('PASS ' if ok else 'FAIL ')+name+('' if ok else f' -> {info}'))
 with sync_playwright() as p:
     br=p.chromium.launch()
-    def ctx_for(base,user,pw,opts):
-        c=br.new_context(**opts)
+    def ctx_for(base,user,pw,opts,c=None):
+        c=c or br.new_context(**opts)
         if user:
             j=c.request.post(base+'/client-api/auth/login',data={'username':user,'password':pw}).json()
             c.request.get(base+'/client-api/auth/complete?ticket='+j['ticket'],max_redirects=0)
@@ -26,11 +26,11 @@ with sync_playwright() as p:
     m=ctx_for(LAN,'1234',PW,phone); pg=page(m,LAN+'/mein/ausweis','q1-ausweis'); t=pg.inner_text('body')
     res('Ausweis zeigt Geburtsdatum + Aussteller','17.05.1995' in t and 'Bürgermeister' in t, t[:300]); pg.close()
     # Einstellungen + Mitgliederformular (Admin)
-    ad=ctx_for(LAN,'admin','admin',tab); pg=page(ad,LAN+'/admin/settings','q2-settings'); res('Einstellungen: Feld Ausgestellt von','Ausgestellt von' in pg.inner_text('body')); pg.close()
+    ad=ctx_for(LAN,'admin',ADMIN_PW,tab); pg=page(ad,LAN+'/admin/settings','q2-settings'); res('Einstellungen: Feld Ausgestellt von','Ausgestellt von' in pg.inner_text('body')); pg.close()
     pg=page(ad,LAN+'/admin/members','q3-members'); pg.get_by_role('button',name='Bearbeiten').first.click(); pg.wait_for_timeout(800)
     res('Mitglied bearbeiten: Geburtsdatum-Feld', pg.locator('input[type=date]').count()>=1); pg.screenshot(path=f'{OUT}/q3-members-edit.png',full_page=True); pg.close()
-    # Passwort-Vergabe am Whitelist-Geraet (127.0.0.1)
-    al=ctx_for(LOCAL,'admin','admin',tab); pg=page(al,LOCAL+'/admin/passwort-vergabe','q4-vergabe-admin')
+    # Passwort-Vergabe am Geraetehaus-Tablet: Geraetekonto (Vergabe erlaubt) + Admin
+    al=ctx_for(LAN,'tablet-gh',DEVICE_PW,tab); ctx_for(LAN,'admin',ADMIN_PW,tab,al); pg=page(al,LAN+'/admin/passwort-vergabe','q4-vergabe-admin')
     pg.get_by_role('button',name='Vergabe-Modus starten').click(); pg.wait_for_url('**/passwort-vergabe',timeout=10000); pg.wait_for_timeout(1500)
     pg.fill('#mnr','1236'); pg.get_by_role('button',name='Weiter').click(); pg.wait_for_timeout(1500)
     t=pg.inner_text('body'); res('Vergabe: Mitglied erkannt mit Geburtsdatum','Lukas Schulte' in t and '11.02.2004' in t, t[:300])
@@ -38,10 +38,10 @@ with sync_playwright() as p:
     pg.fill('#p1','TestPasswort1!'); pg.fill('#p2','TestPasswort1!'); pg.get_by_role('button',name='Passwort festlegen',exact=True).click(); pg.wait_for_timeout(1500)
     res('Vergabe: Passwort gesetzt','Fertig!' in pg.inner_text('body')); pg.screenshot(path=f'{OUT}/q6-vergabe-fertig.png',full_page=True); pg.close()
     j=br.new_context().request.post(LAN+'/client-api/auth/login',data={'username':'1236','password':'TestPasswort1!'}).json(); res('1236 kann sich danach von aussen anmelden', j.get('ok') is True, j)
-    al.request.post(LOCAL+'/client-api/admin/enrollment/stop')
-    # Server-Modus (alte Geraete): Kiosk von Whitelist-IP anonym
-    k=br.new_context(**tab); pg=page(k,LOCAL+'/?rmode=server','q7-server-kiosk',6000,'load'); t=pg.inner_text('body')
-    res('Server-Modus Kiosk (Whitelist-IP): offene Listen sichtbar, kein Login','Martinsumzug' in t and 'Login' in t, t[:300]); pg.close()
+    al.request.post(LAN+'/client-api/admin/enrollment/stop')
+    # Server-Modus (alte Geraete): Kiosk ueber Geraetekonto
+    k=ctx_for(LAN,'tablet-gh',DEVICE_PW,tab); pg=page(k,LAN+'/?rmode=server','q7-server-kiosk',6000,'load'); t=pg.inner_text('body')
+    res('Server-Modus Kiosk (Geraetekonto): offene Listen sichtbar','Martinsumzug' in t, t[:300]); pg.close()
     # Server-Modus anonym von aussen -> Login
     a=br.new_context(**tab); pg=a.new_page(); pg.goto(LAN+'/kalender?rmode=server',wait_until='load'); pg.wait_for_timeout(3000); res('Server-Modus von aussen anonym -> Login','/login' in pg.url, pg.url); pg.close()
     # Server-Modus Mitglied von aussen

@@ -1,0 +1,51 @@
+@inherits NotesComponent
+
+@if (Notes.Loaded)
+{
+    var building = new BuildingCheck(Notes);
+    @if (building.IsDrawn)
+    {
+        <div class="fw-bold mb-1" style="font-size:1.15rem;">@building.Progress</div>
+        <p class="small">Einmal tippen: durchsucht. Zweimal: Brand (rot). Dreimal: verraucht (schwarz). Viermal: wieder offen.</p>
+        <BuildingHouse Building="building" />
+        <div><button class="btn btn-link px-0 mt-2" style="min-height:44px;" @onclick="building.EditAsync">Geschosse und Einheiten ändern</button></div>
+    }
+    else
+    {
+        <p>Welche Geschosse gibt es und wie viele Nutzungseinheiten (NE) haben sie?</p>
+        <div class="card mb-3"><div class="list-group list-group-flush">
+            @foreach (var floor in BuildingCheck.AllFloors)
+            {
+                var units = building.Units(floor);
+                <div class="list-group-item d-flex align-items-center" style="gap:8px;min-height:64px;">
+                    <label class="d-flex align-items-center" style="flex:1;gap:12px;min-height:44px;">
+                        <input type="checkbox" class="form-check-input m-0" style="width:24px;height:24px;" checked="@(units > 0)" @onchange="() => building.SetUnitsAsync(floor, units > 0 ? 0 : 1)" />@floor
+                    </label>
+                    @if (units > 0)
+                    {
+                        <button class="btn btn-outline-primary" style="width:48px;height:48px;" aria-label="@($"{floor}: eine NE weniger")" disabled="@(units == 1)" @onclick="() => building.SetUnitsAsync(floor, units - 1)">−</button>
+                        <span class="text-center fw-semibold" style="width:52px;">@units NE</span>
+                        <button class="btn btn-outline-primary" style="width:48px;height:48px;" aria-label="@($"{floor}: eine NE mehr")" disabled="@(units == BuildingCheck.MaxUnits)" @onclick="() => building.SetUnitsAsync(floor, units + 1)">+</button>
+                    }
+                </div>
+            }
+        </div></div>
+        <fieldset class="mb-3">
+            <legend class="fw-semibold" style="float:none;width:auto;font-size:1rem;">Wo liegt der Treppenraum?</legend>
+            @foreach (var (value, title) in StairsOptions)
+            {
+                <label class="d-flex align-items-center" style="gap:12px;min-height:44px;">
+                    <input type="radio" name="ca-stairs" class="form-check-input m-0" style="width:22px;height:22px;" checked="@(building.Stairs == value)" @onchange="() => building.SetStairsAsync(value)" />@title
+                </label>
+            }
+        </fieldset>
+        <button class="btn btn-primary ca-big" disabled="@(building.Floors.Count == 0)" @onclick="building.DrawAsync">Haus zeichnen</button>
+    }
+}
+
+@code {
+    private static readonly (Stairs Value, string Title)[] StairsOptions =
+    {
+        (Stairs.None, "kein Treppenraum"), (Stairs.Left, "links"), (Stairs.Middle, "mittig"), (Stairs.Right, "rechts"), (Stairs.Two, "zwei, links und rechts")
+    };
+}

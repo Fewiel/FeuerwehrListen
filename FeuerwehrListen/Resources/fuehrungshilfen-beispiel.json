@@ -1,0 +1,85 @@
+{
+  "format": 1,
+  "title": "Führungshilfen",
+  "status": "Beispielinhalte – bitte durch eigene, freigegebene Unterlagen ersetzen.",
+  "start": ["checklisten", "werkzeuge", "alarm", "nachschlagen"],
+  "pages": [
+    { "id": "checklisten", "title": "Checklisten", "entries": ["checkliste_beispiel"] },
+    {
+      "id": "checkliste_beispiel", "title": "Beispiel-Checkliste",
+      "blocks": [
+        {
+          "type": "checklist",
+          "list": {
+            "id": "beispiel", "canSkip": true,
+            "points": [
+              { "text": "Erster Punkt" },
+              { "text": "Punkt mit Unterpunkten", "sub": { "id": "beispiel_unterpunkte", "title": "Unterpunkte", "canSkip": true, "freeText": "Sonstiges", "points": [{ "text": "Unterpunkt A" }, { "text": "Unterpunkt B" }] } },
+              { "text": "Punkt mit eigener Seite", "page": "meldung" }
+            ]
+          }
+        },
+        { "type": "timer", "id": "rettung", "text": "Menschenrettung",
+          "number": { "id": "kraefte", "text": "Kräfteansatz in Gruppen", "max": 4 } },
+        { "type": "link", "page": "gebaeude" },
+        { "type": "link", "page": "patienten" },
+        { "type": "link", "page": "planung" },
+        { "type": "link", "page": "lage_beispiel" }
+      ]
+    },
+    { "id": "lage_beispiel", "title": "Lageübersicht", "tool": "report", "topic": "checkliste_beispiel" },
+    { "id": "werkzeuge", "title": "Einsatzwerkzeuge", "entries": ["patienten", "gebaeude", "planung", "meldung"] },
+    { "id": "patienten", "title": "Patientenübersicht", "tool": "persons" },
+    { "id": "gebaeude", "title": "Gebäudekontrolle", "tool": "building" },
+    { "id": "planung", "title": "Einsatzplanung", "tool": "planning" },
+    {
+      "id": "meldung", "title": "Meldung mit Frist",
+      "blocks": [{ "type": "deadline", "id": "meldung", "text": "Meldung", "minutes": 30, "items": ["Beispiel für eine Frist. Dauer und Text legt ihr selbst fest."] }]
+    },
+    { "id": "alarm", "title": "Alarm und Kräfte", "entries": ["stichworte", "nachalarmierung", "telefon"] },
+    {
+      "id": "stichworte", "title": "Alarmstichworte (AAO)", "source": "Beispiel, keine echte Alarm- und Ausrückeordnung",
+      "blocks": [
+        {
+          "type": "keywords",
+          "keywords": [
+            { "name": "BEISPIEL1", "group": "Gruppe A", "forces": ["1 Gruppe"] },
+            { "name": "BEISPIEL2", "group": "Gruppe A", "forces": ["1 Zug", "RTW"], "others": "Ordnungsamt" },
+            { "name": "BEISPIEL3", "group": "Gesamt", "forces": ["2 Züge", "RTW", "ELW"], "others": "Ordnungsamt, THW" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "nachalarmierung", "title": "Nachalarmierung",
+      "blocks": [
+        { "type": "paragraph", "text": "Stichwort eingeben. Darunter steht, was beim nächsthöheren Stichwort der hinterlegten Tabelle zusätzlich dazukommt." },
+        { "type": "keywordSearch" }
+      ]
+    },
+    {
+      "id": "telefon", "title": "Telefonnummern",
+      "blocks": [{ "type": "phones", "rows": [{ "label": "Feuerwehr und Rettungsdienst", "text": "112" }, { "label": "Polizei", "text": "110" }] }]
+    },
+    { "id": "nachschlagen", "title": "Nachschlagen", "entries": ["merkregel", "websites"] },
+    {
+      "id": "merkregel", "title": "Beispiel für eine Merkregel",
+      "blocks": [
+        { "type": "paragraph", "text": "So sieht eine Merkregel aus. Den Text legt ihr selbst fest." },
+        { "type": "letters", "rows": [{ "label": "Erstes Wort", "text": "Erläuterung dazu" }, { "label": "Zweites Wort", "text": "Erläuterung dazu" }] }
+      ]
+    },
+    {
+      "id": "websites", "title": "Nützliche Websites",
+      "blocks": [
+        {
+          "type": "websites",
+          "rows": [
+            { "label": "Einsatzleiterwiki", "text": "Elektronisches Einsatzleiterhandbuch", "url": "https://einsatzleiterwiki.de/doku.php?id=start" },
+            { "label": "Warnlage des DWD", "text": "Amtliche Wetterwarnungen", "url": "https://www.dwd.de/DE/wetter/warnungen/warnWetter_node.html" }
+          ]
+        }
+      ]
+    }
+  ]
+}

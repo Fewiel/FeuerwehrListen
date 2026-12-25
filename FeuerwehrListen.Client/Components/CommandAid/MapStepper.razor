@@ -1,0 +1,12 @@
+<div class="d-flex align-items-center mt-2" style="gap:8px;break-inside:avoid;">
+    <div style="flex:1;">@Title<div class="fw-bold">@Value</div></div>
+    <button class="btn btn-outline-primary ca-noprint" style="width:48px;height:48px;" aria-label="@Title verringern" @onclick="() => OnChange.InvokeAsync(-Step)">−</button>
+    <button class="btn btn-outline-primary ca-noprint" style="width:48px;height:48px;" aria-label="@Title erhöhen" @onclick="() => OnChange.InvokeAsync(Step)">+</button>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter, EditorRequired] public string Value { get; set; } = "";
+    [Parameter] public int Step { get; set; }
+    [Parameter] public EventCallback<int> OnChange { get; set; }
+}

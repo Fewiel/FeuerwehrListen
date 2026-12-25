@@ -1,0 +1,20 @@
+@using FeuerwehrListen.Client.Models
+@inherits NotesComponent
+
+@if (List is null || !Notes.Loaded) { <p><em>Lade…</em></p> }
+else
+{
+    @if (List.CanSkip) { <p class="small text-muted mb-2">Einmal tippen: erledigt. Zweimal tippen: nicht erforderlich.</p> }
+    <div class="card mb-2"><ChecklistPoints List="List" Content="Content" /></div>
+    @if (ChecklistState.Prefixes(List).Any(Notes.HasAny))
+    {
+        <button class="btn btn-link px-0 mb-2" style="min-height:44px;" @onclick="Clear">@(List.CanSkip ? "Markierungen entfernen" : "Haken entfernen")</button>
+    }
+}
+
+@code {
+    [Parameter, EditorRequired] public CommandAidChecklist? List { get; set; }
+    [Parameter, EditorRequired] public CommandAidContent Content { get; set; } = default!;
+
+    private Task Clear() => Notes.ClearAsync(ChecklistState.Prefixes(List!).ToArray());
+}

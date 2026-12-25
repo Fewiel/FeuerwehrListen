@@ -13,6 +13,8 @@ builder.Services.AddScoped(sp => new HttpClient
 
 // App-Kontext (AppName/Logo/Module) einmal laden und cachen statt pro Seite/NavMenu neu.
 builder.Services.AddScoped<AppContextService>();
+builder.Services.AddScoped<CommandAidService>();
+builder.Services.AddScoped<OperationNotes>();
 
 builder.Services.AddAuthorizationCore();
 builder.Services.AddScoped<CookieAuthStateProvider>();

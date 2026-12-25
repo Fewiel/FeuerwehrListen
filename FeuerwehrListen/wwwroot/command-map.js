@@ -1,0 +1,368 @@
+// Offline-Karte der Fuehrungshilfen auf <canvas>: liest die Kartendatei aus dem Inhaltspaket
+// (Format siehe tools/karte/karte_bauen.py) und zeichnet darueber, was die Seite vorgibt.
+// Gerechnet wird in C#, hier wird nur gezeichnet und getippt/geschoben/gezoomt.
+// Koordinaten: Meter vom Nullpunkt der Karte, x nach Osten, y nach Sueden. Norden ist immer oben.
+// Maus- UND Touch-Events und kein ES6, damit es auch auf aelteren iPads laeuft (siehe signature.js).
+window.commandMap = (function () {
+    "use strict";
+
+    var LAYERS = ["forest", "housing", "industry", "green", "sport", "school", "lake", "parking", "stream",
+        "rail", "building", "track", "sideRoad", "road", "mainRoad", "border", "houseNumber", "farmName"];
+    var UNITS_PER_METER = 5;
+    var MIN_SCALE = 0.012, MAX_SCALE = 4, START_SCALE = 0.22; // Pixel je Meter
+    var LIMIT = 20000;   // Meter: weiter kann man die Karte nicht wegschieben
+    var OVERSIZE = 1.4;  // Grundkarte groesser als der Ausschnitt, damit beim Schieben am Rand nichts fehlt
+    var FONT = "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
+    var NAVY = "#003B70", PLUME = "#8A4F00", DANGER = "#B00020", STAGING = "#0057B8", CARE = "#1E7B34";
+
+    var maps = {};    // offene Karten je Canvas-Id
+    var files = {};   // gelesene Kartendateien je Adresse, bis die Seite neu geladen wird
+
+    // ---- Kartendatei ----
+
+    function parse(buffer) {
+        var bytes = new Uint8Array(buffer), at = 7;
+        if (String.fromCharCode.apply(null, bytes.subarray(0, 6)) !== "KARTE1") throw new Error("Unbekannte Karte");
+        function number() { // Zickzack-Varint
+            var result = 0, shift = 0, b;
+            do { b = bytes[at++]; result |= (b & 127) << shift; shift += 7; } while (b > 127);
+            return (result >>> 1) ^ -(result & 1);
+        }
+        var decoder = new TextDecoder(), names = [], n = number(), i;
+        for (i = 0; i < n; i++) { var length = number(); names.push(decoder.decode(bytes.subarray(at, at + length))); at += length; }
+        if (number() !== LAYERS.length) throw new Error("Unbekannte Karte");
+        var layers = {};
+        LAYERS.forEach(function (layer) {
+            var named = layer === "sideRoad" || layer === "road" || layer === "mainRoad";
+            var list = [], count = number();
+            for (var f = 0; f < count; f++) {
+                var feature = { name: names[number()], path: new Path2D(), left: 1e9, top: 1e9, right: -1e9, bottom: -1e9, points: [] };
+                for (var parts = number(); parts > 0; parts--) {
+                    var x = 0, y = 0;
+                    for (var p = 0, points = number(); p < points; p++) {
+                        x += number(); y += number();
+                        var px = x / UNITS_PER_METER, py = y / UNITS_PER_METER;
+                        if (p === 0) feature.path.moveTo(px, py); else feature.path.lineTo(px, py);
+                        if (named && feature.name) feature.points.push(px, py); // nur fuer die Strassennamen
+                        if (px < feature.left) feature.left = px;
+                        if (px > feature.right) feature.right = px;
+                        if (py < feature.top) feature.top = py;
+                        if (py > feature.bottom) feature.bottom = py;
+                    }
+                }
+                list.push(feature);
+            }
+            layers[layer] = list;
+        });
+        return layers;
+    }
+
+    function load(url) {
+        if (!files[url]) {
+            files[url] = fetch(url, { credentials: "same-origin" }).then(function (r) {
+                if (!r.ok) throw new Error("HTTP " + r.status);
+                return r.arrayBuffer();
+            }).then(parse);
+            files[url].catch(function () { delete files[url]; });
+        }
+        return files[url];
+    }
+
+    // ---- Grundkarte ----
+
+    function drawBase(map) {
+        var view = { x: map.view.x, y: map.view.y, scale: map.view.scale }, scale = view.scale;
+        var width = Math.round(map.width * OVERSIZE), height = Math.round(map.height * OVERSIZE);
+        var canvas = map.base ? map.base.canvas : document.createElement("canvas");
+        canvas.width = Math.round(width * map.dpr); canvas.height = Math.round(height * map.dpr);
+        var c = canvas.getContext("2d");
+        var left = view.x - width / 2 / scale, right = view.x + width / 2 / scale;
+        var top = view.y - height / 2 / scale, bottom = view.y + height / 2 / scale;
+        function shown(layer) {
+            return map.layers[layer].filter(function (f) { return f.right >= left && f.left <= right && f.bottom >= top && f.top <= bottom; });
+        }
+
+        c.fillStyle = "#F6F4EE";
+        c.fillRect(0, 0, canvas.width, canvas.height);
+        c.setTransform(map.dpr * scale, 0, 0, map.dpr * scale, map.dpr * (width / 2 - view.x * scale), map.dpr * (height / 2 - view.y * scale));
+        c.lineCap = c.lineJoin = "round";
+        function areas(layer, color) {
+            c.fillStyle = color;
+            shown(layer).forEach(function (f) { c.fill(f.path, "evenodd"); });
+        }
+        // Breite in Metern, aber mindestens "least" Pixel.
+        function lines(layer, color, meters, least) {
+            c.strokeStyle = color;
+            c.lineWidth = Math.max(meters, least / scale);
+            shown(layer).forEach(function (f) { c.stroke(f.path); });
+        }
+        areas("housing", "#EAE6E1");
+        areas("industry", "#E6E0EA");
+        areas("forest", "#C5DDB5");
+        areas("green", "#DCEBCB");
+        areas("school", "#F3E9CF");
+        areas("sport", "#BFE0C4");
+        areas("lake", "#A9CFE8");
+        lines("stream", "#A9CFE8", 2, 1);
+        if (scale > 0.15) areas("parking", "#D5DAE3");
+        if (scale > 0.08) lines("track", "#FFFFFF", 2.5, 1);
+        var roads = [["sideRoad", "#FFFFFF", 6, 1.2], ["road", "#FFF3B0", 8, 2.2], ["mainRoad", "#FFD98A", 9, 2.6]];
+        roads.forEach(function (r) { lines(r[0], "#B9B2A8", r[2] + 1.5 / scale, r[3] + 1.4); });
+        roads.forEach(function (r) { lines(r[0], r[1], r[2], r[3]); });
+        if (scale > 0.1) {
+            c.fillStyle = "#C9BFB6"; c.strokeStyle = "#9D9187"; c.lineWidth = 0.6 / scale;
+            shown("building").forEach(function (f) { c.fill(f.path, "evenodd"); if (scale > 0.5) c.stroke(f.path); });
+        }
+        lines("rail", "#6B6B6B", 1.5, 1.6);
+        c.setLineDash([8 / scale, 5 / scale]);
+        [false, true].forEach(function (own) { // die eigene Gemeinde kraeftiger und obenauf
+            c.strokeStyle = own ? "#8A4F9E" : "#B49AC0"; c.lineWidth = (own ? 2 : 1.2) / scale;
+            shown("border").forEach(function (f) { if ((f.name === map.town) === own) c.stroke(f.path); });
+        });
+        c.setLineDash([]);
+
+        // Schrift in Bildschirmgroesse; was sich ueberdecken wuerde, faellt weg.
+        c.setTransform(map.dpr, 0, 0, map.dpr, 0, 0);
+        c.textAlign = "center"; c.textBaseline = "middle";
+        var taken = [];
+        function free(l, t, r, b) {
+            for (var i = 0; i < taken.length; i++) if (taken[i][0] < r && taken[i][2] > l && taken[i][1] < b && taken[i][3] > t) return false;
+            taken.push([l, t, r, b]);
+            return true;
+        }
+        function screenX(x) { return (x - view.x) * scale + width / 2; }
+        function screenY(y) { return (y - view.y) * scale + height / 2; }
+        // Heller Rand um die Schrift, damit sie auf jedem Grund lesbar ist.
+        function halo(color, draw) {
+            c.lineWidth = 3; c.strokeStyle = "rgba(255,255,255,.9)"; draw("strokeText");
+            c.fillStyle = color; draw("fillText");
+        }
+        function label(f, size, color) {
+            var x = screenX(f.left), y = screenY(f.top);
+            c.font = size + "px " + FONT;
+            var half = c.measureText(f.name).width / 2 + 2;
+            if (free(x - half, y - size * 0.7, x + half, y + size * 0.7)) halo(color, function (how) { c[how](f.name, x, y); });
+        }
+        if (scale > 0.12) {
+            var near = [];
+            c.font = "bold 11px " + FONT;
+            shown("mainRoad").concat(shown("road"), shown("sideRoad")).filter(function (f) { return f.name; })
+                .sort(function (a, b) { return (b.right - b.left + b.bottom - b.top) - (a.right - a.left + a.bottom - a.top); })
+                .forEach(function (f) { streetName(c, f, screenX, screenY, near, free, halo); });
+        }
+        if (scale > 0.06) shown("farmName").forEach(function (f) { label(f, 11, "#6B4A2B"); });
+        if (scale > 1.1) shown("houseNumber").forEach(function (f) { label(f, 10, "#4A4A4A"); });
+        map.base = { canvas: canvas, view: view, width: width, height: height };
+    }
+
+    // Name entlang der Strasse, Buchstabe fuer Buchstabe um die Mitte der Linie.
+    function streetName(c, street, screenX, screenY, near, free, halo) {
+        var points = [], total = 0, i;
+        for (i = 0; i < street.points.length; i += 2) {
+            var p = { x: screenX(street.points[i]), y: screenY(street.points[i + 1]), at: 0 };
+            if (i) { var q = points[points.length - 1]; total += Math.sqrt((p.x - q.x) * (p.x - q.x) + (p.y - q.y) * (p.y - q.y)); }
+            p.at = total;
+            points.push(p);
+        }
+        var length = c.measureText(street.name).width;
+        if (total < length * 1.1) return;
+        function along(d) {
+            var k = 1;
+            while (k < points.length - 1 && points[k].at < d) k++;
+            var a = points[k - 1], b = points[k], part = b.at > a.at ? (d - a.at) / (b.at - a.at) : 0;
+            return { x: a.x + (b.x - a.x) * part, y: a.y + (b.y - a.y) * part, angle: Math.atan2(b.y - a.y, b.x - a.x) };
+        }
+        var middle = along(total / 2);
+        // Derselbe Name nicht alle paar Zentimeter.
+        if (near.some(function (n) { return n.name === street.name && Math.abs(n.x - middle.x) + Math.abs(n.y - middle.y) < 160; })) return;
+        var turned = along(total / 2 - length / 2).x > along(total / 2 + length / 2).x; // sonst stuende der Name auf dem Kopf
+        var letters = [], l = 1e9, t = 1e9, r = -1e9, b = -1e9, offset = -length / 2;
+        for (i = 0; i < street.name.length; i++) {
+            var w = c.measureText(street.name[i]).width, at = along(total / 2 + (offset + w / 2) * (turned ? -1 : 1));
+            offset += w;
+            letters.push({ text: street.name[i], x: at.x, y: at.y, angle: at.angle + (turned ? Math.PI : 0) });
+            l = Math.min(l, at.x); r = Math.max(r, at.x); t = Math.min(t, at.y); b = Math.max(b, at.y);
+        }
+        if (!free(l - 6, t - 6, r + 6, b + 6)) return;
+        near.push({ name: street.name, x: middle.x, y: middle.y });
+        halo("#33302C", function (how) {
+            letters.forEach(function (x) { c.save(); c.translate(x.x, x.y); c.rotate(x.angle); c[how](x.text, 0, 0); c.restore(); });
+        });
+    }
+
+    // ---- Orte, Umkreis, Keule ----
+
+    function drawOverlay(map, c) {
+        var o = map.overlay, view = map.view;
+        if (!o) return;
+        function X(p) { return (p.x - view.x) * view.scale + map.width / 2; }
+        function Y(p) { return (p.y - view.y) * view.scale + map.height / 2; }
+        function circle(x, y, r, fill, stroke, width) {
+            c.beginPath(); c.arc(x, y, r, 0, 2 * Math.PI);
+            if (fill) { c.fillStyle = fill; c.fill(); }
+            if (stroke) { c.strokeStyle = stroke; c.lineWidth = width; c.stroke(); }
+        }
+        function letter(text, x, y, size) { c.fillStyle = "#fff"; c.font = "bold " + size + "px " + FONT; c.fillText(text, x, y + size * 0.05); }
+        function marker(p, half) {
+            circle(X(p), Y(p), half + 1.5, "#fff");
+            circle(X(p), Y(p), half, p.color);
+            letter(p.letter, X(p), Y(p), half * 1.3);
+        }
+        function squares(list, color, prefix) {
+            list.slice().reverse().forEach(function (p) {
+                c.fillStyle = "#fff"; c.fillRect(X(p) - 13, Y(p) - 13, 26, 26);
+                c.fillStyle = color; c.fillRect(X(p) - 12, Y(p) - 12, 24, 24);
+                letter(prefix + p.number, X(p), Y(p), 12);
+            });
+        }
+        c.textAlign = "center"; c.textBaseline = "middle"; c.lineCap = "round";
+        if (o.plume) {
+            c.beginPath();
+            o.plume.forEach(function (p, i) { if (i) c.lineTo(X(p), Y(p)); else c.moveTo(X(p), Y(p)); });
+            c.closePath();
+            c.fillStyle = "rgba(138,79,0,.18)"; c.fill();
+            c.strokeStyle = PLUME; c.lineWidth = 2; c.stroke();
+        }
+        if (o.selected) c.globalAlpha = 0.35;
+        o.places.forEach(function (p) { marker(p, 10); });
+        c.globalAlpha = 1;
+        if (o.selected) {
+            circle(X(o.selected), Y(o.selected), o.radius * view.scale, "rgba(0,59,112,.08)", NAVY, 2);
+            marker(o.selected, 15);
+            squares(o.staging, STAGING, "B");
+            squares(o.care, CARE, "T");
+        }
+        o.hit.forEach(function (p) { circle(X(p), Y(p), 16, null, PLUME, 3); });
+        if (o.source) {
+            var x = X(o.source), y = Y(o.source), arm = 11;
+            circle(x, y, o.danger * view.scale, "rgba(176,0,32,.15)", DANGER, 2);
+            c.lineWidth = 4;
+            c.beginPath(); c.moveTo(x - arm, y - arm); c.lineTo(x + arm, y + arm); c.moveTo(x - arm, y + arm); c.lineTo(x + arm, y - arm); c.stroke();
+        }
+    }
+
+    // Bild fuer den Bildschirm: Grundkarte mitbewegen, darueber alles frisch. Die Grundkarte wird
+    // erst neu gezeichnet, wenn die Karte kurz ruht - sonst ruckelt das Schieben.
+    function draw(map, baseChanged) {
+        if (baseChanged) {
+            clearTimeout(map.timer);
+            map.timer = setTimeout(function () { if (map.layers) { drawBase(map); frame(map); } }, map.base ? 80 : 0);
+        }
+        if (map.waiting) return;
+        map.waiting = true;
+        requestAnimationFrame(function () { map.waiting = false; frame(map); });
+    }
+
+    function frame(map) {
+        var c = map.canvas.getContext("2d"), base = map.base, view = map.view;
+        c.setTransform(map.dpr, 0, 0, map.dpr, 0, 0);
+        c.fillStyle = "#F6F4EE";
+        c.fillRect(0, 0, map.width, map.height);
+        if (!base) return;
+        var factor = view.scale / base.view.scale, w = base.width * factor, h = base.height * factor;
+        c.drawImage(base.canvas, (base.view.x - view.x) * view.scale + map.width / 2 - w / 2, (base.view.y - view.y) * view.scale + map.height / 2 - h / 2, w, h);
+        drawOverlay(map, c);
+    }
+
+    function measure(map) {
+        map.width = map.canvas.clientWidth; map.height = map.canvas.clientHeight;
+        map.dpr = Math.min(window.devicePixelRatio || 1, 2);
+        map.canvas.width = Math.round(map.width * map.dpr); map.canvas.height = Math.round(map.height * map.dpr);
+    }
+
+    // ---- Bedienung ----
+
+    function clamp(value, low, high) { return Math.max(low, Math.min(high, value)); }
+
+    // Der Punkt unter dem Finger (x, y) bleibt beim Schieben und Zoomen unter dem Finger.
+    function move(map, x, y, panX, panY, zoom) {
+        var old = map.view, scale = clamp(old.scale * zoom, MIN_SCALE, MAX_SCALE);
+        var dx = x - map.width / 2, dy = y - map.height / 2;
+        map.view = {
+            x: clamp(old.x + dx / old.scale - (dx + panX) / scale, -LIMIT, LIMIT),
+            y: clamp(old.y + dy / old.scale - (dy + panY) / scale, -LIMIT, LIMIT),
+            scale: scale
+        };
+        draw(map, true);
+    }
+
+    function listen(map) {
+        var canvas = map.canvas, last = null, travelled = 0, several = false;
+        canvas.style.touchAction = "none"; // Verhindert Browser-Gesten (Scroll/Zoom) auf der Karte (iOS 13+).
+
+        function fingers(e) {
+            var r = canvas.getBoundingClientRect(), t = e.touches || [e];
+            var a = { x: t[0].clientX - r.left, y: t[0].clientY - r.top };
+            if (t.length < 2) return { x: a.x, y: a.y, count: 1, spread: 0 };
+            var b = { x: t[1].clientX - r.left, y: t[1].clientY - r.top };
+            return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, count: 2, spread: Math.max(1, Math.sqrt((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y))) };
+        }
+        function start(e) {
+            if (!e.touches && e.button) return;
+            e.preventDefault();
+            if (!last) { travelled = 0; several = false; }
+            last = fingers(e);
+            if (last.count > 1) several = true;
+        }
+        function go(e) {
+            if (!last) return;
+            e.preventDefault();
+            var now = fingers(e);
+            if (now.count !== last.count) { last = now; return; }
+            travelled += Math.abs(now.x - last.x) + Math.abs(now.y - last.y);
+            if (travelled > 8 || several) move(map, last.x, last.y, now.x - last.x, now.y - last.y, now.count > 1 ? now.spread / last.spread : 1);
+            last = now;
+        }
+        function end(e) {
+            if (!last) return;
+            if (e.touches && e.touches.length) { last = fingers(e); return; }
+            var tap = e.type !== "touchcancel" && !several && travelled <= 8 ? last : null;
+            last = null;
+            if (tap && map.layers) map.page.invokeMethodAsync("Tapped",
+                (tap.x - map.width / 2) / map.view.scale + map.view.x, (tap.y - map.height / 2) / map.view.scale + map.view.y, 1 / map.view.scale);
+        }
+        function wheel(e) {
+            e.preventDefault();
+            var r = canvas.getBoundingClientRect();
+            move(map, e.clientX - r.left, e.clientY - r.top, 0, 0, Math.exp(-e.deltaY * (e.deltaMode ? 0.05 : 0.0015)));
+        }
+        function resize() {
+            // Beim Drucken bleibt das Bild, wie es ist; nur die Groesse auf dem Papier aendert sich.
+            if (window.matchMedia("print").matches || !canvas.clientWidth || (canvas.clientWidth === map.width && canvas.clientHeight === map.height)) return;
+            measure(map);
+            draw(map, true);
+        }
+        var active = { passive: false };
+        var all = [[canvas, "touchstart", start], [canvas, "touchmove", go], [canvas, "touchend", end], [canvas, "touchcancel", end],
+            [canvas, "mousedown", start], [window, "mousemove", go], [window, "mouseup", end], [canvas, "wheel", wheel], [window, "resize", resize]];
+        all.forEach(function (l) { l[0].addEventListener(l[1], l[2], active); });
+        map.stop = function () { all.forEach(function (l) { l[0].removeEventListener(l[1], l[2], active); }); };
+    }
+
+    return {
+        // Liefert true, sobald die Karte steht; false, wenn die Datei fehlt oder nicht lesbar ist.
+        attach: function (id, url, town, page) {
+            var canvas = document.getElementById(id);
+            if (!canvas) return false;
+            var map = maps[id] = { canvas: canvas, page: page, town: town, view: { x: 0, y: 0, scale: START_SCALE }, overlay: null, base: null, layers: null };
+            measure(map);
+            listen(map);
+            return load(url).then(function (layers) {
+                if (maps[id] !== map) return true; // inzwischen verlassen
+                map.layers = layers;
+                draw(map, true);
+                return true;
+            }, function () { return false; });
+        },
+        overlay: function (id, overlay) { var map = maps[id]; if (map) { map.overlay = overlay; draw(map, false); } },
+        // Zeigt den ganzen Umkreis um einen Punkt.
+        focus: function (id, x, y, radius) {
+            var map = maps[id];
+            if (!map) return;
+            map.view = { x: x, y: y, scale: clamp(Math.min(map.width, map.height) / (2.15 * radius), MIN_SCALE, MAX_SCALE) };
+            draw(map, true);
+        },
+        zoom: function (id, factor) { var map = maps[id]; if (map) move(map, map.width / 2, map.height / 2, 0, 0, factor); },
+        detach: function (id) { var map = maps[id]; if (map) { clearTimeout(map.timer); map.stop(); delete maps[id]; } }
+    };
+})();

@@ -23,16 +23,15 @@ public class ApiKeyRepository
         return await _db.ApiKeys.FirstOrDefaultAsync(x => x.Id == id);
     }
 
+    /// <summary>Gespeichert ist nur der Hash - verglichen wird Hash gegen Hash.</summary>
     public async Task<ApiKey?> GetByKeyAsync(string key)
     {
-        return await _db.ApiKeys.FirstOrDefaultAsync(x => x.Key == key && x.IsActive);
+        if (string.IsNullOrEmpty(key)) return null;
+        var hash = FeuerwehrListen.Services.SecretCodes.Hash(key);
+        return await _db.ApiKeys.FirstOrDefaultAsync(x => x.Key == hash && x.IsActive);
     }
 
-    public async Task<bool> IsValidApiKeyAsync(string key)
-    {
-        var apiKey = await _db.ApiKeys.FirstOrDefaultAsync(x => x.Key == key && x.IsActive);
-        return apiKey != null;
-    }
+    public async Task<bool> IsValidApiKeyAsync(string key) => await GetByKeyAsync(key) != null;
 
     public async Task<int> CreateAsync(ApiKey apiKey)
     {

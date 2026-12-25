@@ -1,0 +1,33 @@
+@using FeuerwehrListen.Client.Models
+
+@* Nachalarmierung: genau das eingegebene Stichwort und was beim naechsthoeheren dazukommt. *@
+<div class="mb-3">
+    <label class="form-label" for="ca-keyword">Stichwort</label>
+    <input id="ca-keyword" class="form-control form-control-lg" autocomplete="off" autocapitalize="characters" spellcheck="false" @bind="_typed" @bind:event="oninput" />
+</div>
+@if (KeywordEscalation.Find(Keywords, _typed) is { } keyword)
+{
+    var step = KeywordEscalation.For(Keywords, keyword);
+    <div class="card mb-3"><div class="card-body">
+        <CommandAidKeywordRow Keyword="keyword" />
+        <hr />
+        @if (step is null) { <div>Die hinterlegte Tabelle nennt kein höheres Stichwort.</div> }
+        else
+        {
+            <div class="fw-bold">Zusätzlich bei @step.Next.Name</div>
+            @if (step.Nothing) { <div>Die Tabelle nennt dort nichts Zusätzliches.</div> }
+            @if (step.Group is not null) { <div>Alarmgruppe: @step.Group</div> }
+            @if (step.Forces.Count > 0) { <div class="fw-semibold">@string.Join(", ", step.Forces)</div> }
+            @if (step.Others.Count > 0) { <div>Weitere Kräfte: @string.Join(", ", step.Others)</div> }
+        }
+    </div></div>
+}
+else if (!string.IsNullOrWhiteSpace(_typed))
+{
+    <p class="text-muted">Kein Stichwort gefunden. Zusätze bitte mitschreiben.</p>
+}
+
+@code {
+    [Parameter, EditorRequired] public List<CommandAidKeyword> Keywords { get; set; } = default!;
+    private string _typed = "";
+}

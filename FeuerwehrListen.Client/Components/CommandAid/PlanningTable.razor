@@ -1,0 +1,35 @@
+@inherits NotesComponent
+
+@{ var plan = new OperationPlan(Notes); }
+<div style="overflow-x:auto;">
+    <table class="ca-plan">
+        <colgroup>@foreach (var f in OperationPlan.Fields) { <col style="@($"width:{f.Width}%")" /> }</colgroup>
+        <thead><tr>@foreach (var f in OperationPlan.Fields) { <th>@f.Title</th> }</tr></thead>
+        <tbody>
+            @foreach (var row in ReadOnly ? plan.UsedRows : Enumerable.Range(0, plan.Count))
+            {
+                <tr @key="row">
+                    @foreach (var f in OperationPlan.Fields)
+                    {
+                        @if (ReadOnly) { <td class="ca-text" style="padding:6px;">@plan.Value(row, f)</td> }
+                        else
+                        {
+                            <td><textarea rows="2" aria-label="@($"{f.Title}, Zeile {row + 1}")" value="@Notes[OperationPlan.Key(row, f)]" @onchange="e => Notes.SetAsync(OperationPlan.Key(row, f), e.Value?.ToString() ?? string.Empty)"></textarea></td>
+                        }
+                    }
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+<style>
+    .ca-plan { width: 100%; min-width: 640px; max-width: none !important; table-layout: fixed; border-collapse: collapse; background: #fff; }
+    .ca-plan th, .ca-plan td { border: 1px solid #003B70; padding: 0; vertical-align: top; font-size: .95rem; height: 1px; }
+    .ca-plan th { background: #F0EBED; padding: 6px; font-size: .85rem; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .ca-plan textarea { display: block; width: 100%; min-height: 56px; border: 0; background: transparent; padding: 6px; resize: vertical; font-size: 1rem; field-sizing: content; }
+</style>
+
+@code {
+    [Parameter] public bool ReadOnly { get; set; }
+}

@@ -30,6 +30,7 @@ public class StatisticsController : ControllerBase
     [HttpGet("top-participants")]
     public async Task<ActionResult<ApiResponse<List<TopParticipant>>>> GetTopParticipants([FromQuery] int limit = 10)
     {
+        limit = Math.Clamp(limit, 1, 500);
         var participants = await _statisticsService.GetTopParticipantsAsync(null, limit);
         return Ok(new ApiResponse<List<TopParticipant>>
         {
@@ -52,6 +53,7 @@ public class StatisticsController : ControllerBase
     [HttpGet("trend-data")]
     public async Task<ActionResult<ApiResponse<List<TrendData>>>> GetTrendData([FromQuery] int months = 12)
     {
+        months = Math.Clamp(months, 1, 120);
         var trendData = await _statisticsService.GetTrendDataAsync(months);
         return Ok(new ApiResponse<List<TrendData>>
         {

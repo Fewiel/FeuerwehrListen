@@ -5,9 +5,13 @@
 // auf dem PC des Admins. Die FeuerwehrListen-Web-App (im Browser) ruft diesen Helfer
 // unter http://localhost:47800 auf - so bleibt die kleine Server-VM komplett unbelastet.
 //
-// Starten:  fwtag-helper.exe            (Port 47800)
-//           fwtag-helper.exe 47900      (anderer Port)
-// OpenSCAD wird automatisch gesucht (Program Files / PATH); im Browser ueberschreibbar.
+// Starten:  fwtag-helper.exe                                     (Port 47800)
+//           fwtag-helper.exe 47900                               (anderer Port)
+//           fwtag-helper.exe --openscad "D:\Tools\openscad.com"   (eigener OpenSCAD-Pfad)
+//           fwtag-helper.exe --scad "C:\...\feuerwehr_tag.scad"   (eigene Vorlage)
+// OpenSCAD wird automatisch gesucht (Program Files / PATH). Abweichende Pfade gibt es NUR
+// beim Start (Argument oder FWTAG_OPENSCAD/FWTAG_SCAD) - nie per Web-Anfrage: sonst koennte
+// jede Webseite, die der Admin oeffnet, ueber den Helfer Programme starten.
 // ============================================================
 
 using System.Diagnostics;
@@ -16,7 +20,14 @@ using System.Runtime.InteropServices;
 using System.Text;
 
 var port = 47800;
-if (args.Length > 0 && int.TryParse(args[0], out var p)) port = p;
+string? openscadOverride = Environment.GetEnvironmentVariable("FWTAG_OPENSCAD");
+string? scadOverride = Environment.GetEnvironmentVariable("FWTAG_SCAD");
+for (var i = 0; i < args.Length; i++)
+{
+    if (args[i] == "--openscad" && i + 1 < args.Length) openscadOverride = args[++i];
+    else if (args[i] == "--scad" && i + 1 < args.Length) scadOverride = args[++i];
+    else if (int.TryParse(args[i], out var p)) port = p;
+}
 
 var builder = WebApplication.CreateBuilder(new WebApplicationOptions { Args = args });
 builder.Logging.ClearProviders();
@@ -27,6 +38,13 @@ var app = builder.Build();
 // Mixed-Content-Sperre ausgenommen; wir erlauben jeden Origin (nur localhost gebunden).
 app.Use(async (ctx, next) =>
 {
+    // DNS-Rebinding abwehren: nur Anfragen, die wirklich an localhost gerichtet sind.
+    var host = ctx.Request.Host.Host;
+    if (!(host.Equals("localhost", StringComparison.OrdinalIgnoreCase) || host == "127.0.0.1" || host == "[::1]"))
+    {
+        ctx.Response.StatusCode = 400;
+        return;
+    }
     ctx.Response.Headers["Access-Control-Allow-Origin"] = "*";
     ctx.Response.Headers["Access-Control-Allow-Methods"] = "GET, OPTIONS";
     ctx.Response.Headers["Access-Control-Allow-Headers"] = "*";
@@ -35,12 +53,12 @@ app.Use(async (ctx, next) =>
 });
 
 var scadDir = Path.Combine(AppContext.BaseDirectory, "scad");
-var defaultScad = Path.Combine(scadDir, "feuerwehr_tag.scad");
+var defaultScad = string.IsNullOrWhiteSpace(scadOverride) ? Path.Combine(scadDir, "feuerwehr_tag.scad") : scadOverride.Trim();
 
 // --- Status/Erreichbarkeit ---
 app.MapGet("/ping", () =>
 {
-    var oscad = ResolveOpenScad(null);
+    var oscad = ResolveOpenScad(openscadOverride);
     return Results.Json(new
     {
         ok = true,
@@ -52,18 +70,23 @@ app.MapGet("/ping", () =>
 });
 
 // --- Tag rendern: body.stl + inlay.stl als ZIP ---
-app.MapGet("/tag", async (string? number, string? name, string? openscad, string? scad) =>
+app.MapGet("/tag", async (string? number, string? name) =>
 {
     number = (number ?? "").Trim();
     name = (name ?? "").Trim();
     if (string.IsNullOrEmpty(number))
         return Results.BadRequest("Parameter 'number' fehlt.");
 
-    var oscad = ResolveOpenScad(openscad);
-    if (oscad == null || !File.Exists(oscad))
-        return Results.Problem($"OpenSCAD nicht gefunden. Bitte im Browser den Pfad zu openscad.com/.exe setzen. (Versucht: {oscad ?? "-"})", statusCode: 400);
+    // Name/Nummer landen nur in einer JSON-Parameterdatei - begrenzen, damit eine fremde
+    // Webseite keine riesigen Render-Auftraege ausloesen kann.
+    if (number.Length > 20 || name.Length > 60)
+        return Results.BadRequest("Nummer oder Name zu lang.");
 
-    var scadFile = string.IsNullOrWhiteSpace(scad) ? defaultScad : scad.Trim();
+    var oscad = ResolveOpenScad(openscadOverride);
+    if (oscad == null || !File.Exists(oscad))
+        return Results.Problem($"OpenSCAD nicht gefunden. Helfer mit --openscad \"<Pfad>\" starten. (Versucht: {oscad ?? "-"})", statusCode: 400);
+
+    var scadFile = defaultScad;
     if (!File.Exists(scadFile))
         return Results.Problem($"SCAD-Datei nicht gefunden: {scadFile}", statusCode: 400);
 
@@ -109,7 +132,7 @@ app.MapGet("/tag", async (string? number, string? name, string? openscad, string
 Console.WriteLine("============================================================");
 Console.WriteLine(" Feuerwehr Tag Helper laeuft");
 Console.WriteLine($"   URL:      http://localhost:{port}");
-Console.WriteLine($"   OpenSCAD: {ResolveOpenScad(null) ?? "NICHT gefunden - im Browser Pfad setzen"}");
+Console.WriteLine($"   OpenSCAD: {ResolveOpenScad(openscadOverride) ?? "NICHT gefunden - mit --openscad <Pfad> starten"}");
 Console.WriteLine($"   SCAD:     {(File.Exists(defaultScad) ? defaultScad : "(gebuendelte Vorlage fehlt)")}");
 Console.WriteLine(" Fenster offen lassen, solange Tags erzeugt werden. Beenden: Strg+C");
 Console.WriteLine("============================================================");

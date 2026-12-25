@@ -181,6 +181,8 @@ public static class MemberAreaEndpoints
         {
             var m = await CurrentMemberAsync(http, members, ua);
             if (m == null || string.IsNullOrWhiteSpace(r.Endpoint) || string.IsNullOrWhiteSpace(r.P256dh) || string.IsNullOrWhiteSpace(r.Auth)) return Results.BadRequest();
+            // Nur echte Push-Dienste: der Server schickt sofort eine Nachricht an diese URL.
+            if (!PushService.IsAllowedEndpoint(r.Endpoint)) return Results.BadRequest();
             await push.SubscribeAsync(m.Id, r.Endpoint, r.P256dh, r.Auth);
             await push.SendToMemberAsync(m.Id, "Benachrichtigungen aktiv", "Du bekommst ab jetzt Hinweise zu Mängeln, Aufgaben und Diensten.", "/mein");
             return Results.Ok();
@@ -261,12 +263,17 @@ public static class MemberAreaEndpoints
             });
         });
 
-        staff.MapPut("/members/{id:int}/account", async (int id, MemberRepository members, UserAccessService ua, LoginThrottle throttle, MemberAccountUpdate r) =>
+        staff.MapPut("/members/{id:int}/account", async (int id, HttpContext http, MemberRepository members, UserAccessService ua, LoginThrottle throttle, MemberAccountUpdate r) =>
         {
             var m = await members.GetByIdAsync(id);
             if (m == null) return Results.NotFound();
-            m.ModuleAccess = UserAccessService.SerializeModules(false, r.Modules);
-            m.LeadershipCircle = LeadershipCircles.IsValid(r.LeadershipCircle) ? r.LeadershipCircle : LeadershipCircles.None;
+            // Bereiche und Fuehrungskreis (Zugang zu vertraulichen Protokollen) vergeben nur
+            // Admins - sonst koennte sich ein einfacher Benutzer selbst hochstufen.
+            if (http.User.IsInRole("Admin"))
+            {
+                m.ModuleAccess = UserAccessService.SerializeModules(false, r.Modules);
+                m.LeadershipCircle = LeadershipCircles.IsValid(r.LeadershipCircle) ? r.LeadershipCircle : LeadershipCircles.None;
+            }
             m.Rank = string.IsNullOrWhiteSpace(r.Rank) ? null : r.Rank.Trim();
             m.Email = string.IsNullOrWhiteSpace(r.Email) ? null : r.Email.Trim();
             m.CardValidUntil = r.CardValidUntil?.Date;
@@ -335,10 +342,9 @@ public static class MemberAreaEndpoints
         });
 
         // ------------------------------------------- Passwort-Vergabe am Tablet
-        // Nur Admin UND nur von einer Adresse der Login-Whitelist (Gerätehaus-Tablet).
+        // Nur Admin UND nur auf einem Geraetekonto mit "Passwort-Vergabe erlaubt" (Geraetehaus-Tablet).
         admin.MapGet("/enrollment", async (HttpContext http, NetworkAccessService access, PasswordEnrollmentService enroll, MemberRepository members) =>
         {
-            var ip = access.GetClientIp(http)?.ToString() ?? "";
             var session = enroll.GetActive(http.User.Identity?.Name, access.EnrollmentClientKey(http));
             var today = (await members.GetAllAsync())
                 .Where(m => m.PasswordSetAt?.Date == DateTime.Today && m.PasswordSetByUserId != null)
@@ -351,7 +357,6 @@ public static class MemberAreaEndpoints
                 allowedDevice = access.IsEnrollmentDevice(http),
                 deviceName = access.GetDevice(http)?.Name,
                 deviceAllowsEnrollment = access.GetDevice(http)?.AllowEnrollment,
-                clientIp = ip,
                 today
             });
         });

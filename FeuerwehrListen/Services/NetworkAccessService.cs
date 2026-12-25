@@ -1,20 +1,18 @@
 using System.Net;
-using System.Net.Sockets;
 using FeuerwehrListen.Models;
 
 namespace FeuerwehrListen.Services;
 
 /// <summary>
-/// Entscheidet, welche Module ein Request sehen darf.
+/// Zugriffsschranke je Request.
 ///
-/// Zwei unabhaengige Einschraenkungen greifen nacheinander:
-/// 1. HOST-PROFIL - je Hostname konfigurierbar, welche Module sichtbar sind
-///    (z. B. wachen.example.de zeigt nur Brandsicherheitswachen).
-/// 2. NETZ-SCHRANKE - ausserhalb der vertrauenswuerdigen Netze sehen NICHT angemeldete
-///    Besucher nur die ausdruecklich freigegebenen Module.
+/// Grundregel: Ohne Anmeldung geht nichts - egal aus welchem Netz. Angemeldet ist ein
+/// Benutzer/Mitglied (Cookie fw_auth) oder ein Geraetekonto (Cookie fw_device, Kiosk-Geraete
+/// wie ELW, KdoW, Geraetehaus-Tablet). Offen bleiben nur die ausdruecklich oeffentlichen Wege
+/// (<see cref="IsLoginGateExemptPath"/>), z. B. Anmeldung, Ausweispruefung, Freigabe-Links.
 ///
-/// Angemeldete Benutzer umgehen die Netz-Schranke immer (sonst koennte man von unterwegs
-/// nichts mehr nachtragen). Ob sie auch Host-Profile umgehen, ist einstellbar.
+/// Danach entscheiden Modul-Sichtbarkeit, Host-Profil (z. B. wachen.example.de zeigt nur
+/// Wachen), die Bereiche des Geraetekontos bzw. die Rechte des Benutzers.
 /// </summary>
 public sealed class NetworkAccessService
 {
@@ -22,35 +20,29 @@ public sealed class NetworkAccessService
     private readonly InternalAuthSecret _secret;
     private readonly UserAccessService _userAccess;
     private readonly DeviceSessionService _devices;
+    private readonly CommandAidStore _commandAid;
 
-    public NetworkAccessService(SettingsService settings, InternalAuthSecret secret, UserAccessService userAccess, DeviceSessionService devices)
+    public NetworkAccessService(SettingsService settings, InternalAuthSecret secret, UserAccessService userAccess, DeviceSessionService devices, CommandAidStore commandAid)
     {
         _settings = settings;
         _secret = secret;
         _userAccess = userAccess;
         _devices = devices;
+        _commandAid = commandAid;
     }
 
     /// <summary>Angemeldetes Geraetekonto dieses Requests (Cookie fw_device), sonst null.</summary>
     public DeviceSessionService.DeviceInfo? GetDevice(HttpContext ctx) => _devices.Get(ctx);
 
-    /// <summary>Vertrauenswuerdiger Client: Adresse auf der Login-Whitelist ODER Geraetekonto.</summary>
-    public bool IsTrustedClient(HttpContext ctx) => IsLoginExemptIp(ctx) || GetDevice(ctx) != null;
+    /// <summary>Darf die Passwort-Vergabe hosten: nur ein Geraetekonto mit Freigabe (Geraetehaus-Tablet).</summary>
+    public bool IsEnrollmentDevice(HttpContext ctx) => GetDevice(ctx)?.AllowEnrollment ?? false;
 
-    /// <summary>Darf die Passwort-Vergabe hosten: Whitelist-Adresse oder Geraetekonto mit Freigabe.</summary>
-    public bool IsEnrollmentDevice(HttpContext ctx) => IsLoginExemptIp(ctx) || (GetDevice(ctx)?.AllowEnrollment ?? false);
-
-    /// <summary>Schluessel, an den eine Passwort-Vergabe-Sitzung gebunden wird: das Geraet, sonst die IP
-    /// (ein LTE-Geraet wechselt die Adresse auch mal mitten in der Vergabe).</summary>
+    /// <summary>Schluessel, an den eine Passwort-Vergabe-Sitzung gebunden wird: die Geraete-Sitzung.</summary>
     public string EnrollmentClientKey(HttpContext ctx) =>
-        GetDevice(ctx) is { } d ? "device:" + d.SessionId : "ip:" + (GetClientIp(ctx)?.ToString() ?? "");
+        GetDevice(ctx) is { } d ? "device:" + d.SessionId : "";
 
     /// <summary>Echter Server-eigener Self-Call (Server-Modus/Prerender)?</summary>
-    private bool IsInternalCall(HttpContext ctx)
-    {
-        var internalHeader = ctx.Request.Headers["X-Fw-Internal"].ToString();
-        return !string.IsNullOrEmpty(internalHeader) && internalHeader == _secret.Value;
-    }
+    private bool IsInternalCall(HttpContext ctx) => _secret.IsInternalRequest(ctx);
 
     /// <summary>
     /// Der Host, den der Nutzer tatsaechlich aufgerufen hat.
@@ -62,8 +54,7 @@ public sealed class NetworkAccessService
     /// </summary>
     public string GetEffectiveHost(HttpContext ctx)
     {
-        var internalHeader = ctx.Request.Headers["X-Fw-Internal"].ToString();
-        if (!string.IsNullOrEmpty(internalHeader) && internalHeader == _secret.Value)
+        if (IsInternalCall(ctx))
         {
             var forwarded = ctx.Request.Headers["X-Fw-Host"].ToString();
             if (!string.IsNullOrWhiteSpace(forwarded)) return forwarded;
@@ -76,11 +67,15 @@ public sealed class NetworkAccessService
     public const string ModuleFireSafety = "firesafety";
     public const string ModuleDefects = "defects";
     public const string ModuleCalendar = "calendar";
-    /// <summary>Fuehrungskreis (Protokoll, Aufgaben) - nie global/fuer Gaeste, nur per Kreis-Stufe.</summary>
+    /// <summary>Einsatzfuehrungsdienst - an, sobald ein Dienstplan hinterlegt ist.</summary>
+    public const string ModuleDutyRoster = "dutyroster";
+    /// <summary>Fuehrungshilfen - an, sobald ein Inhaltspaket eingespielt ist.</summary>
+    public const string ModuleCommandAid = "commandaid";
+    /// <summary>Fuehrungskreis (Protokoll, Aufgaben) - nie global oder fuer Geraete, nur per Kreis-Stufe.</summary>
     public const string ModuleLeadership = "leadership";
 
     private static readonly string[] AllModules =
-        { ModuleAttendance, ModuleOperations, ModuleFireSafety, ModuleDefects, ModuleCalendar };
+        { ModuleAttendance, ModuleOperations, ModuleFireSafety, ModuleDefects, ModuleCalendar, ModuleDutyRoster, ModuleCommandAid };
 
     /// <summary>
     /// Sonderprofil "approve": auf diesem Host ist NUR der Freigabe-Weg offen.
@@ -94,89 +89,35 @@ public sealed class NetworkAccessService
     // ------------------------------------------------------------------ IP
 
     /// <summary>
-    /// Echte Client-IP. X-Forwarded-For wird NUR ausgewertet, wenn der direkte Absender ein
-    /// hinterlegter Proxy ist - der Header ist sonst frei faelschbar und die ganze
-    /// Netz-Schranke waere mit einer Zeile umgehbar.
+    /// Adresse des Aufrufers - nur fuer die Login-Bremse und die Anzeige "zuletzt gesehen" bei
+    /// Geraeten, NIE fuer Zugriffsentscheidungen. Im Server-Modus kommen Self-Calls technisch vom
+    /// Server selbst; die echte Adresse reicht der SelfCookieHandler als X-Fw-Client-Ip durch
+    /// (geglaubt nur zusammen mit dem prozess-geheimen X-Fw-Internal).
     /// </summary>
     public IPAddress? GetClientIp(HttpContext ctx)
     {
-        // Server-Modus: Self-Calls kommen technisch vom Server selbst. Die IP des Nutzers
-        // reicht der SelfCookieHandler als X-Fw-Client-Ip durch - geglaubt wird ihr nur
-        // zusammen mit dem prozess-geheimen X-Fw-Internal.
         if (IsInternalCall(ctx))
         {
             var forwardedIp = Normalize(ParseIp(ctx.Request.Headers["X-Fw-Client-Ip"].ToString()));
             if (forwardedIp != null) return forwardedIp;
         }
-
-        var remote = Normalize(ctx.Connection.RemoteIpAddress);
-        if (remote == null) return null;
-
-        var trustedProxies = ParseList(_settings.GetSetting(SettingKeys.SecurityTrustedProxies));
-        if (trustedProxies.Count == 0) return remote;
-        if (!IsInAny(remote, trustedProxies)) return remote;
-
-        var xff = ctx.Request.Headers["X-Forwarded-For"].ToString();
-        if (string.IsNullOrWhiteSpace(xff)) return remote;
-
-        // Format: "client, proxy1, proxy2" - von rechts nach links laufen und bekannte
-        // Proxies ueberspringen; der erste Fremde ist der echte Client.
-        var parts = xff.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        for (var i = parts.Length - 1; i >= 0; i--)
-        {
-            var candidate = Normalize(ParseIp(parts[i]));
-            if (candidate == null) continue;
-            if (IsInAny(candidate, trustedProxies)) continue;
-            return candidate;
-        }
-        return remote;
-    }
-
-    public bool IsTrustedNetwork(HttpContext ctx)
-    {
-        // Geraetekonten gelten als Feuerwehrnetz - egal von welcher Adresse (ELW/KdoW per LTE).
-        if (GetDevice(ctx) != null) return true;
-        var ip = GetClientIp(ctx);
-        if (ip == null) return false;
-        var networks = ParseList(_settings.GetSetting(SettingKeys.SecurityTrustedNetworks));
-        if (networks.Count == 0) networks = ParseList(DefaultTrustedNetworks);
-        return IsInAny(ip, networks);
+        return Normalize(ctx.Connection.RemoteIpAddress);
     }
 
     // ---------------------------------------------------------- Login-Pflicht
 
-    /// <summary>
-    /// Login-Pflicht: eingeschaltet muss sich jeder anmelden, AUSSER die Anfrage kommt von
-    /// einer Adresse der IP-Whitelist (z. B. das Feuerwehrhaus). Ersetzt den Passwortschutz
-    /// im Reverse-Proxy.
-    /// </summary>
-    public bool IsLoginGateEnabled() => IsTrue(_settings.GetSetting(SettingKeys.SecurityLoginRequired));
-
-    /// <summary>Kommt die Anfrage von einer Adresse der Login-Whitelist?</summary>
-    public bool IsLoginExemptIp(HttpContext ctx)
-    {
-        // Self-Call ohne durchgereichte Nutzer-IP: Absender waere der Server selbst und
-        // stuende womoeglich auf der Whitelist -> sicherheitshalber NICHT befreien.
-        if (IsInternalCall(ctx) && string.IsNullOrWhiteSpace(ctx.Request.Headers["X-Fw-Client-Ip"].ToString()))
-            return false;
-        var ip = GetClientIp(ctx);
-        if (ip == null) return false;
-        var whitelist = ParseList(_settings.GetSetting(SettingKeys.SecurityLoginWhitelist));
-        return whitelist.Count > 0 && IsInAny(ip, whitelist);
-    }
-
-    /// <summary>True, wenn dieser Request erst nach einer Anmeldung weiter darf.</summary>
+    /// <summary>True, wenn dieser Request erst nach einer Anmeldung weiter darf: weder
+    /// Benutzer/Mitglied angemeldet noch ein Geraetekonto.</summary>
     public bool IsLoginRequired(HttpContext ctx)
     {
-        if (!IsLoginGateEnabled()) return false;
         if (ctx.User.Identity?.IsAuthenticated ?? false) return false;
-        return !IsTrustedClient(ctx);
+        return GetDevice(ctx) == null;
     }
 
     /// <summary>
-    /// Wege, die trotz Login-Pflicht offen bleiben: die Anmeldung selbst samt Blazor-Framework,
-    /// der per Mail verschickte Freigabe-Link, der SSO-Provider (leitet selbst zum Login) und
-    /// die externe API (eigener API-Key).
+    /// Die einzigen Wege ohne Anmeldung (ausdruecklich oeffentlich): die Anmeldung selbst samt
+    /// Blazor-Framework, die Dienstausweis-Pruefung, der per Mail verschickte Freigabe-Link,
+    /// der SSO-Provider (leitet selbst zum Login) und die externe API (eigener API-Key).
     /// </summary>
     public static bool IsLoginGateExemptPath(PathString path)
     {
@@ -196,9 +137,6 @@ public sealed class NetworkAccessService
         return false;
     }
 
-    public const string DefaultTrustedNetworks = "127.0.0.1/32,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,169.254.0.0/16,fc00::/7";
-    public const string DefaultExternalModules = ModuleCalendar + "," + ModuleFireSafety;
-
     // -------------------------------------------------------------- Module
 
     /// <summary>Global eingeschaltete Module (Modul-Sichtbarkeit in den Einstellungen).</summary>
@@ -210,6 +148,8 @@ public sealed class NetworkAccessService
         if (_settings.IsModuleVisible(SettingKeys.VisibilityFireSafetyWatch)) set.Add(ModuleFireSafety);
         if (_settings.IsModuleVisible(SettingKeys.VisibilityDefects)) set.Add(ModuleDefects);
         if (_settings.IsModuleVisible(SettingKeys.VisibilityCalendar)) set.Add(ModuleCalendar);
+        if (DutyRosterService.IsConfigured(_settings)) set.Add(ModuleDutyRoster);
+        if (_commandAid.HasContent) set.Add(ModuleCommandAid);
         return set;
     }
 
@@ -271,7 +211,7 @@ public sealed class NetworkAccessService
     {
         var authenticated = ctx.User.Identity?.IsAuthenticated ?? false;
 
-        // 0. Login-Pflicht: ohne Anmeldung (und nicht von der Whitelist) gibt es nichts.
+        // Ohne Anmeldung (und ohne Geraetekonto) gibt es nichts.
         if (IsLoginRequired(ctx)) return new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         var allowed = GloballyEnabled();
@@ -285,18 +225,7 @@ public sealed class NetworkAccessService
                 allowed.IntersectWith(profile);
         }
 
-        // 2. Netz-Schranke (Angemeldete ausgenommen)
-        if (!authenticated && IsTrue(_settings.GetSetting(SettingKeys.SecurityRestrictExternal)) && !IsTrustedNetwork(ctx))
-        {
-            var raw = _settings.GetSetting(SettingKeys.SecurityExternalModules);
-            var external = (string.IsNullOrWhiteSpace(raw) ? DefaultExternalModules : raw)
-                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                .Select(x => x.ToLowerInvariant())
-                .ToHashSet(StringComparer.OrdinalIgnoreCase);
-            allowed.IntersectWith(external);
-        }
-
-        // 2b. Geraetekonto ohne zusaetzliche Anmeldung: nur die fuer das Geraet freigegebenen Bereiche.
+        // 2. Geraetekonto ohne zusaetzliche Anmeldung: nur die fuer das Geraet freigegebenen Bereiche.
         if (!authenticated && GetDevice(ctx) is { } device)
             allowed.IntersectWith(device.Modules);
 
@@ -311,7 +240,7 @@ public sealed class NetworkAccessService
             else
             {
                 if (!info.IsFull) allowed.IntersectWith(info.Modules!);
-                // Fuehrungskreis haengt nicht an Host/Netz, sondern nur an der Kreis-Stufe.
+                // Fuehrungskreis haengt nicht am Host, sondern nur an der Kreis-Stufe.
                 if (info.CanSeeCircle(Models.LeadershipCircles.Large)) allowed.Add(ModuleLeadership);
             }
         }
@@ -319,11 +248,11 @@ public sealed class NetworkAccessService
         return allowed;
     }
 
-    /// <summary>Hat der Request-Benutzer Vollzugang? Anonyme Besucher gelten hier als
-    /// "voll" - fuer sie greifen Login-Pflicht und Netz-Schranke, nicht die Benutzerrechte.</summary>
+    /// <summary>Hat der Request-Benutzer Vollzugang ("Listen &amp; Daten")? Nur angemeldete
+    /// Benutzer mit Vollzugang - Geraetekonten und Mitglieder nie.</summary>
     public bool HasFullUserAccess(HttpContext ctx)
     {
-        if (!(ctx.User.Identity?.IsAuthenticated ?? false)) return true;
+        if (!(ctx.User.Identity?.IsAuthenticated ?? false)) return false;
         return _userAccess.Get(ctx)?.IsFull ?? false;
     }
 
@@ -366,6 +295,8 @@ public sealed class NetworkAccessService
         if (p == "/firesafetywatches" || p.StartsWith("/firesafetywatches/")) return ModuleFireSafety;
         if (p == "/defects") return ModuleDefects;
         if (p == "/kalender") return ModuleCalendar;
+        if (p == "/einsatzfuehrungsdienst") return ModuleDutyRoster;
+        if (p == "/fuehrungshilfen" || p.StartsWith("/fuehrungshilfen/")) return ModuleCommandAid;
         if (p == "/fuehrungskreis" || p.StartsWith("/fuehrungskreis/")) return ModuleLeadership;
         if (p == "/admin/closed-lists" || p == "/admin/archive" || p == "/admin/statistics") return UserAccessService.FullAccess;
         return null;
@@ -398,6 +329,8 @@ public sealed class NetworkAccessService
             || p.StartsWith("/client-api/keywords") || p.StartsWith("/client-api/feedback")) return ModuleOperations;
         if (p.StartsWith("/client-api/firesafetywatch")) return ModuleFireSafety;
         if (p.StartsWith("/client-api/calendar")) return ModuleCalendar;
+        if (p.StartsWith("/client-api/duty-roster")) return ModuleDutyRoster;
+        if (p.StartsWith("/client-api/command-aid")) return ModuleCommandAid;
         if (p.StartsWith("/client-api/leadership")) return ModuleLeadership;
         if (p.StartsWith("/client-api/defects") || p.StartsWith("/client-api/vehicles-active")) return ModuleDefects;
 
@@ -429,55 +362,5 @@ public sealed class NetworkAccessService
             s = s[..s.IndexOf(':')];
         }
         return IPAddress.TryParse(s, out var ip) ? ip : null;
-    }
-
-    private static List<(IPAddress Network, int Prefix)> ParseList(string? raw)
-    {
-        var result = new List<(IPAddress, int)>();
-        if (string.IsNullOrWhiteSpace(raw)) return result;
-        foreach (var entry in raw.Split(new[] { ',', ';', '\n', '\r', ' ' }, StringSplitOptions.RemoveEmptyEntries))
-        {
-            var e = entry.Trim();
-            if (e.Length == 0) continue;
-            var slash = e.IndexOf('/');
-            var addrPart = slash >= 0 ? e[..slash] : e;
-            if (!IPAddress.TryParse(addrPart, out var addr)) continue;
-            addr = Normalize(addr)!;
-            var maxPrefix = addr.AddressFamily == AddressFamily.InterNetworkV6 ? 128 : 32;
-            var prefix = maxPrefix;
-            if (slash >= 0 && int.TryParse(e[(slash + 1)..], out var p) && p >= 0 && p <= maxPrefix)
-                prefix = p;
-            result.Add((addr, prefix));
-        }
-        return result;
-    }
-
-    private static bool IsInAny(IPAddress ip, List<(IPAddress Network, int Prefix)> networks)
-    {
-        foreach (var (network, prefix) in networks)
-        {
-            if (IsInNetwork(ip, network, prefix)) return true;
-        }
-        return false;
-    }
-
-    /// <summary>Bitweiser Praefix-Vergleich - bewusst selbst gebaut statt IPNetwork,
-    /// damit auch nicht normalisierte Eingaben (z. B. 192.168.1.0/16) tolerant behandelt werden.</summary>
-    private static bool IsInNetwork(IPAddress ip, IPAddress network, int prefix)
-    {
-        if (ip.AddressFamily != network.AddressFamily) return false;
-        var a = ip.GetAddressBytes();
-        var b = network.GetAddressBytes();
-        if (a.Length != b.Length) return false;
-
-        var fullBytes = prefix / 8;
-        var restBits = prefix % 8;
-
-        for (var i = 0; i < fullBytes; i++)
-            if (a[i] != b[i]) return false;
-
-        if (restBits == 0) return true;
-        var mask = (byte)(0xFF << (8 - restBits));
-        return (a[fullBytes] & mask) == (b[fullBytes] & mask);
     }
 }

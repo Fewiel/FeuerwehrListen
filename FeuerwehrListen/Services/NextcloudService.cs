@@ -46,8 +46,15 @@ public class NextcloudService
     private static string DavRoot(string baseUrl, string user)
         => $"{baseUrl.TrimEnd('/')}/remote.php/dav/files/{Uri.EscapeDataString(user)}";
 
+    /// <summary>Kodiert einen relativen Pfad segmentweise. Segmente "." und ".." werden
+    /// abgelehnt - sonst koennte ein Ordnername aus dem Basisordner herausfuehren.</summary>
     private static string EncodePath(string relative)
-        => string.Join("/", relative.Split('/', StringSplitOptions.RemoveEmptyEntries).Select(Uri.EscapeDataString));
+    {
+        var segments = relative.Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries);
+        if (segments.Any(seg => seg.Trim() is "." or ".."))
+            throw new InvalidOperationException("Ungueltiger Nextcloud-Pfad.");
+        return string.Join("/", segments.Select(Uri.EscapeDataString));
+    }
 
     /// <summary>Ordner fuer Maengelbilder: {Basis Maengel}/{JJJJ}/{MangelID}. Wird beim Upload angelegt.</summary>
     public string BuildDefectFolder(int year, int defectId)
@@ -61,8 +68,21 @@ public class NextcloudService
     {
         var basePath = BasePath.Trim('/');
         var yy = (year % 100).ToString("D2");
-        var num = StripLeadingYear(operationNumber, year);
+        // Einsatznummer ist Benutzereingabe: Pfadtrenner und Steuerzeichen neutralisieren, damit
+        // sie nie aus dem Jahresordner herausfuehrt (z. B. "x/../../..").
+        var num = SafeSegment(StripLeadingYear(operationNumber, year));
         return $"{basePath}/{year}/{yy}{num}";
+    }
+
+    /// <summary>Einsatznummer fuer neue Listen: kurz, ohne Pfadtrenner und Steuerzeichen.</summary>
+    public static bool IsValidOperationNumber(string? value) =>
+        !string.IsNullOrWhiteSpace(value) && value.Trim().Length <= 50 && SafeSegment(value) == value;
+
+    /// <summary>Macht aus einer Benutzereingabe ein einzelnes, harmloses Pfadsegment.</summary>
+    public static string SafeSegment(string value)
+    {
+        var chars = (value ?? "").Select(c => c is '/' or '\\' or ':' || char.IsControl(c) ? '_' : c).ToArray();
+        return new string(chars);
     }
 
     /// <summary>

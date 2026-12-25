@@ -5,11 +5,13 @@ Laeuft gegen die API einer frisch migrierten Test-Datenbank - nie gegen Produkti
 
     python3 tools/seed-testdata.py http://127.0.0.1:5180
 
-Voraussetzungen: Aufruf von 127.0.0.1 (steht auf der Login-Whitelist, noetig fuer die
-Passwort-Vergabe), Standard-Admin admin/admin, Python-Pakete requests + Pillow.
+Voraussetzungen: Admin-Passwort in FWL_ADMIN_PW (der Server ersetzt das Standardpasswort beim
+Start und schreibt das neue ins Log), Python-Pakete requests + Pillow. Die Passwort-Vergabe
+laeuft wie am Geraetehaus-Tablet: Geraetekonto "tablet-gh" + Admin in derselben Sitzung.
 """
 import base64
 import io
+import os
 import sys
 from datetime import datetime, timedelta
 
@@ -42,8 +44,8 @@ def ok(resp, what):
     return resp
 
 
-def login(username, password):
-    s = requests.Session()
+def login(username, password, s=None):
+    s = s or requests.Session()
     r = ok(s.post(f"{BASE}/client-api/auth/login", json={"username": username, "password": password}), f"Login {username}").json()
     if not r.get("ok"):
         raise SystemExit(f"Login {username} fehlgeschlagen: {r}")
@@ -79,14 +81,13 @@ def iso(d):
 
 
 def main():
-    admin = login("admin", "admin")
+    admin_pw = os.environ.get("FWL_ADMIN_PW", "admin")
+    admin = login("admin", admin_pw)
 
-    # --- Einstellungen: Kalender an, Branding, Login-Pflicht mit Whitelist nur lokal ---
+    # --- Einstellungen: Kalender an, Branding ---
     ok(admin.post(f"{BASE}/client-api/admin/settings", json={
         "ModuleVisibility.Calendar": "true",
         "Branding.AppName": "Feuerwehr Musterstadt (TEST)",
-        "Security.LoginRequired": "true",
-        "Security.LoginWhitelist": "127.0.0.1, ::1",
         "App.BaseUrl": BASE.replace("127.0.0.1", "192.168.2.81"),
         "Card.IssuedBy": "Stadt Musterstadt – Der Bürgermeister\nFreiwillige Feuerwehr Musterstadt",
     }), "Einstellungen")
@@ -123,7 +124,9 @@ def main():
             "email": f"{first.lower()}.{last.lower().replace('ö', 'oe').replace('ü', 'ue')}@example.org",
             "cardValidUntil": "2027-12-31T00:00:00"}), f"Zugang {num}")
 
-    # --- Passwort-Vergabe wie am Gerätehaus-Tablet (Admin + Whitelist-Geraet) ---
+    # --- Passwort-Vergabe wie am Gerätehaus-Tablet (Geraetekonto mit Freigabe + Admin) ---
+    admin = login("tablet-gh", "Geraet2026!")
+    login("admin", admin_pw, admin)
     ok(admin.post(f"{BASE}/client-api/admin/enrollment/start"), "Vergabe starten")
     for num, first, last, rank, unit, circle, mods, pw, photo, born in MEMBERS:
         if not pw:

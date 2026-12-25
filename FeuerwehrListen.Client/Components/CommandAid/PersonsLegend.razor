@@ -1,0 +1,8 @@
+@foreach (var c in PersonCount.Categories)
+{
+    <div class="d-flex align-items-start mb-1" style="gap:10px;"><span class="ca-swatch" style="background:@c.Color;"></span><b style="width:104px;flex:none;">@c.Title (@c.ColorName)</b><span>@c.Meaning</span></div>
+}
+<div class="d-flex align-items-start mb-1" style="gap:10px;"><span class="ca-swatch" style="background:#000;"></span><b style="width:104px;flex:none;">EX (schwarz)</b><span>Tote, stehen oben in der Spalte „tote“</span></div>
+<p class="small text-muted mt-2">Quelle: Bundesamt für Bevölkerungsschutz und Katastrophenhilfe (BBK), Triage - Sichtung.</p>
+
+<style>.ca-swatch { width: 20px; height: 20px; flex: none; margin-top: 2px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }</style>

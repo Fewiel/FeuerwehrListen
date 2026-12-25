@@ -7,13 +7,23 @@ services:
       dockerfile: Dockerfile
     restart: unless-stopped
     ports:
-      - "8080:8080"
+      # Adresse, an der der Port veroeffentlicht wird. Laeuft ein Reverse-Proxy (TLS) auf
+      # demselben Server, in .env FWL_BIND_ADDRESS=127.0.0.1 setzen - sonst ist die App
+      # zusaetzlich unverschluesselt direkt erreichbar (Docker umgeht dabei ufw).
+      - "${FWL_BIND_ADDRESS:-0.0.0.0}:8080:8080"
     volumes:
       - db-data:/app/data
     environment:
       - ASPNETCORE_URLS=http://+:8080
       - DATABASE_CONNECTION_STRING=Data Source=/app/data/feuerwehr.db
       - TZ=Europe/Berlin
+      # Erlaubte Hostnamen (Semikolon-getrennt), z. B. listen.feuerwehr-x.de - in .env setzen.
+      - AllowedHosts=${FWL_ALLOWED_HOSTS:-*}
+      # Oeffentliche Adresse fuer Links in Mails und auf dem Dienstausweis (alternativ in der
+      # Verwaltung unter Einstellungen -> Basis-URL).
+      - AppSettings__BaseUrl=${FWL_BASE_URL:-}
+    security_opt:
+      - no-new-privileges:true
 
 volumes:
   db-data:

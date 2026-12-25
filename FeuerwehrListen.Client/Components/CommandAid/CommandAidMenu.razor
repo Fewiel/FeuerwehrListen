@@ -1,0 +1,18 @@
+@using FeuerwehrListen.Client.Models
+
+<div class="card mb-3"><div class="list-group list-group-flush">
+    @foreach (var entry in Pages)
+    {
+        <a href="/fuehrungshilfen/@entry.Id" class="list-group-item list-group-item-action ca-row">
+            <div>
+                <div class="fw-semibold">@entry.Title</div>
+                @if (entry.Info is not null) { <div class="small text-muted">@entry.Info</div> }
+            </div>
+            <i class="bi bi-chevron-right"></i>
+        </a>
+    }
+</div></div>
+
+@code {
+    [Parameter, EditorRequired] public IEnumerable<CommandAidPage> Pages { get; set; } = default!;
+}

@@ -1,0 +1,12 @@
+@* Bild in Seitenbreite; Antippen vergroessert es, dann laesst es sich im Rahmen schieben. *@
+<div style="overflow:auto;-webkit-overflow-scrolling:touch;border:1px solid #E5E1DB;background:#fff;">
+    <img src="@CommandAidService.FileUrl(File)" alt="@Text" loading="lazy" role="button" tabindex="0" @onclick="() => _large = !_large"
+         style="display:block;height:auto;width:@(_large ? "250%" : "100%");max-width:none;cursor:@(_large ? "zoom-out" : "zoom-in");" />
+</div>
+<div class="small text-muted mb-3">@(_large ? "Zum Verkleinern antippen" : "Zum Vergrößern antippen")</div>
+
+@code {
+    [Parameter, EditorRequired] public string File { get; set; } = "";
+    [Parameter, EditorRequired] public string Text { get; set; } = "";
+    private bool _large;
+}

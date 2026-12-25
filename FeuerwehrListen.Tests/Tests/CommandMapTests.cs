@@ -1,0 +1,114 @@
+using FeuerwehrListen.Client.Models;
+using FeuerwehrListen.Client.Services;
+using FeuerwehrListen.Services;
+using Microsoft.JSInterop;
+using NUnit.Framework;
+
+namespace FeuerwehrListen.UnitTests;
+
+/// <summary>Karte der Fuehrungshilfen: Umkreis, Gefahrstoffkeule, Windvorhersage und Pruefung des Pakets.</summary>
+[TestFixture]
+public class CommandMapTests
+{
+    private static readonly CommandAidMap Map = new()
+    {
+        File = "karte.bin", Name = "Musterstadt", Lat = 52, Lon = 7, Source = "Quelle",
+        Kinds = { new() { Id = "schule", Title = "Schulen", Letter = "S", Color = "#7A4B00" } },
+        Places = { new() { Kind = "schule", Name = "Schule", Lat = 52, Lon = 7 } },
+        Staging = { Area("fern", 400), Area("nah", 105), Area("zu weit", 600), Area("Schule", 0) }
+    };
+
+    private static CommandAidPlace Area(string name, double metersNorth) => new() { Name = name, Lat = 52 + metersNorth / 111250, Lon = 7 };
+
+    [Test]
+    public void Raeume_im_Umkreis_der_naechste_zuerst()
+    {
+        var found = MapGeometry.Nearby(Map, Map.Places[0], Map.Staging, 500);
+        Assert.That(found.Select(a => a.Area.Name), Is.EqualTo(new[] { "nah", "fern" }));
+        Assert.That((found[0].Meters, found[0].Direction, found[0].Number), Is.EqualTo((100, "N", 1)));
+    }
+
+    [TestCase(0, "N")]
+    [TestCase(90, "O")]
+    [TestCase(200, "S")]
+    [TestCase(350, "N")]
+    [TestCase(450, "O")]
+    public void Himmelsrichtung_in_Worten(int degrees, string text) => Assert.That(MapGeometry.DirectionText(degrees), Is.EqualTo(text));
+
+    [Test]
+    public void Keule_liegt_windabwaerts_und_ist_so_lang_und_breit_wie_der_Schutzabstand()
+    {
+        // Wind aus West weht nach Osten (X waechst).
+        var plume = new SpreadPlume(new MapPoint(0, 0), 270, 50, 500);
+        Assert.That(plume.InSpreadZone(new MapPoint(450, 0)), Is.True);
+        Assert.That(plume.InSpreadZone(new MapPoint(510, 0)), Is.False);
+        Assert.That(plume.Covers(new MapPoint(-60, 0)), Is.False);
+        Assert.That(plume.InDangerZone(new MapPoint(-40, 0)), Is.True);
+        Assert.That(plume.InSpreadZone(new MapPoint(250, 240)), Is.True);
+        Assert.That(plume.InSpreadZone(new MapPoint(20, 100)), Is.False);
+
+        var outline = plume.Outline();
+        Assert.That(outline.Max(p => p.X), Is.EqualTo(500).Within(.1));
+        Assert.That(outline.Max(p => p.Y) - outline.Min(p => p.Y), Is.EqualTo(500).Within(.1));
+    }
+
+    [Test]
+    public async Task Eigene_Windrichtung_gilt_vor_der_Vorhersage_und_schlagartig_verdoppelt()
+    {
+        var notes = new OperationNotes(new NoBrowser());
+        var forecast = new WindHour(DateTimeOffset.Now, 180, 25, null);
+        var input = new SpreadInput(notes, forecast);
+        await input.SetSourceAsync(new MapPoint(12.34, -5));
+        // Ohne eingetragenen Schutzabstand wird nichts gezeichnet - der Vorschlag ist keine Abschaetzung.
+        Assert.That(input.Plume, Is.Null);
+        await input.ChangeDownwindAsync(0);
+        Assert.That((input.Plume!.WindFrom, input.Plume.Danger, input.Plume.Downwind), Is.EqualTo((180, 50, 500)));
+        Assert.That(input.Strength, Is.EqualTo(2));
+
+        await input.TurnWindAsync(-190);
+        await input.SetBurstAsync(true);
+        await input.ChangeDownwindAsync(100);
+        Assert.That((input.Plume!.WindFrom, input.Plume.Danger, input.Plume.Downwind), Is.EqualTo((350, 100, 1200)));
+
+        await input.ResetAsync();
+        Assert.That(input.Plume, Is.Null);
+        Assert.That(input.EnteredDownwind, Is.Null);
+        Assert.That(new SpreadInput(notes, null).Wind, Is.Null);
+    }
+
+    [Test]
+    public void Vorhersage_wird_umgerechnet_und_Luecken_entfallen()
+    {
+        const string kml = """
+            <dwd:TimeStep>2026-12-25T18:00:00.000Z</dwd:TimeStep><dwd:TimeStep>2026-12-25T19:00:00.000Z</dwd:TimeStep>
+            <dwd:Forecast dwd:elementName="DD"><dwd:value>  247.00  -  </dwd:value></dwd:Forecast>
+            <dwd:Forecast dwd:elementName="FF"><dwd:value>  5.00  6.00 </dwd:value></dwd:Forecast>
+            <dwd:Forecast dwd:elementName="FX1"><dwd:value>  -  12.00 </dwd:value></dwd:Forecast>
+            """;
+        Assert.That(WindForecastService.Parse(kml), Is.EqualTo(new[] { new WindHour(DateTimeOffset.Parse("2026-12-25T18:00:00Z"), 247, 18, null) }));
+        Assert.Throws<FormatException>(() => WindForecastService.Parse("<html/>"));
+    }
+
+    [Test]
+    public void Pruefung_der_Karte_nennt_die_Fehler()
+    {
+        var content = new CommandAidContent { Format = 1, Title = "T", Start = { "karte" }, Pages = { new() { Id = "karte", Title = "Karte", Tool = CommandAidPage.ToolMap } } };
+        var files = new HashSet<string> { "karte.bin" };
+        Assert.That(CommandAidValidator.Check(content, files).Single(), Does.Contain("„map“"));
+
+        content.Map = Map;
+        Assert.That(CommandAidValidator.Check(content, files), Is.Empty);
+
+        content.Map = new() { File = "karte.bin", Name = "M", Lat = 52, Lon = 7, WeatherStation = "../x", Places = { new() { Kind = "x", Name = "Y", Lat = 1, Lon = 1 } } };
+        var errors = string.Join(" ", CommandAidValidator.Check(content, files));
+        Assert.That(errors, Does.Contain("source"));
+        Assert.That(errors, Does.Contain("../x"));
+        Assert.That(errors, Does.Contain("Ortsart „x“"));
+    }
+
+    private sealed class NoBrowser : IJSRuntime
+    {
+        public ValueTask<T> InvokeAsync<T>(string identifier, object?[]? args) => ValueTask.FromResult(default(T)!);
+        public ValueTask<T> InvokeAsync<T>(string identifier, CancellationToken token, object?[]? args) => InvokeAsync<T>(identifier, args);
+    }
+}

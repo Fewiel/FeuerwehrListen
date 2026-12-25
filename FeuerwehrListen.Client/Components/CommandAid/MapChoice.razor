@@ -1,0 +1,21 @@
+<fieldset class="mt-2">
+    @* float/width: Bootstrap laesst <legend> floaten - sonst rutscht das erste Feld daneben. *@
+    <legend class="mb-0" style="float:none;width:auto;font-size:1rem;">@Title</legend>
+    <div class="d-none d-print-block fw-bold">@(Chosen < 0 ? "unbekannt" : Options[Chosen])</div>
+    @for (var i = 0; i < Options.Count; i++)
+    {
+        var index = i;
+        <label class="d-flex align-items-center ca-noprint @(index == Chosen ? "fw-bold" : "")" style="gap:12px;min-height:44px;">
+            <input type="radio" name="@_name" class="form-check-input m-0" style="width:22px;height:22px;" checked="@(index == Chosen)" @onchange="() => OnChoose.InvokeAsync(index)" />@Options[index]
+        </label>
+    }
+</fieldset>
+
+@code {
+    private readonly string _name = "ca-" + Guid.NewGuid().ToString("N");
+
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter, EditorRequired] public IReadOnlyList<string> Options { get; set; } = default!;
+    [Parameter] public int Chosen { get; set; }
+    [Parameter] public EventCallback<int> OnChoose { get; set; }
+}

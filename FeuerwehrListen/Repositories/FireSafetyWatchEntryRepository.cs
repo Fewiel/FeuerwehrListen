@@ -46,6 +46,10 @@ namespace FeuerwehrListen.Repositories
             await _db.InsertAsync(entry);
         }
 
+        /// <summary>Loescht einen Eintrag nur, wenn er zu dieser Wache gehoert. Rueckgabe: geloeschte Zeilen.</summary>
+        public Task<int> DeleteFromWatchAsync(int watchId, int entryId) =>
+            _db.FireSafetyWatchEntries.Where(e => e.Id == entryId && e.FireSafetyWatchId == watchId).DeleteAsync();
+
         public async Task DeleteAsync(int entryId)
         {
             await _db.FireSafetyWatchEntries.Where(e => e.Id == entryId).DeleteAsync();

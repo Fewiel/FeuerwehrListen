@@ -58,3 +58,24 @@ Beim Erhöhen von MAJOR/MINOR wird der rechte Teil auf 0 gesetzt.
 * **3.12.4** – App-Icon: ohne eigenes PWA-Icon wird das hochgeladene Logo verwendet; Vorschau des aktuellen Icons in den Einstellungen
 * **3.13.0** – Führungskreis: Suche über Protokolle, Punkte/Infos, Themen, Bereiche und Aufgaben (inkl. archiviert/erledigt)
 * **3.13.1** – Dashboard: Dienste mit geöffneter Anwesenheitsliste nicht mehr zusätzlich als Termin
+* **3.14.0** – Sicherheits-Härtung: Self-Calls nur noch an die feste interne Adresse, Standardpasswort
+  wird beim Start ersetzt (neues Passwort im Container-Log), PBKDF2 für alle Passwörter, QR-Codes/PINs/
+  API-Keys nur gehasht, Rollenänderung/Passwortwechsel beenden Sitzungen sofort (bestehende Anmeldungen
+  bleiben beim Update erhalten), **Login immer Pflicht – IP-Whitelist, Netz-Schranke und Proxy-Auswertung
+  entfernt, Kiosk nur über Gerätekonten**, Upload nur echter Bilder, abgeschlossene Listen nach 48 h nur mit
+  Vollzugang, `/api` per Cookie nur für Admins, PKCE im SSO, Tag-Helfer ohne Pfad-Parameter,
+  Auto-Update mit Fast-Forward-Prüfung und DB-Sicherung
+* **3.15.0** – Einsatzführungsdienst: im Mitgliederbereich sehen, wer gerade Dienst hat und wer danach
+  übernimmt (Dienstplan aus einer Excel-Datei auf OneDrive, eigener Bereich je Mitglied/Benutzer/Gerät)
+* **3.16.0** – Führungshilfen: eigene Unterlagen für die Einsatzleitung im Mitgliederbereich (Alarmstichworte,
+  Nachalarmierung, Telefonnummern, Merkregeln, Merkblätter), als Paket in den Einstellungen einzuspielen
+* **3.17.0** – Führungshilfen: Checklisten mit Unterpunkten („erledigt“ / „nicht erforderlich“), Uhr für die
+  Menschenrettung, Meldefrist mit Restzeit auf jeder Seite, Kräfteansatz; Eingaben bleiben auf dem Gerät
+* **3.18.0** – Führungshilfen: Einsatzwerkzeuge (Patientenübersicht mit Sichtung, Gebäudekontrolle, Einsatzplanung)
+  und Lageübersicht über alle Eingaben, druckbar bzw. als PDF
+* **3.19.0** – Führungshilfen: eigene Karte ohne Kartendienst mit Orten, möglichen Bereitstellungs- und
+  Betreuungsräumen, Windvorhersage des DWD und grober Abschätzung der Gefahrstoffausbreitung, druckbar
+* **3.19.1** – Führungshilfen: Kräfteansatz in Gruppen direkt in der Uhr der Menschenrettung
+* **3.19.2** – Führungshilfen: Keule erst mit eingetragenem Schutzabstand, Lageübersicht zeigt jede
+  Checkliste samt Textfeld, Telefonnummern mit „(0)“ wählen richtig, Auswahlfelder der Karte passen
+  aufs Handy; alte Sitzungen bleiben beim Umstellen der Passwort-Hashes angemeldet

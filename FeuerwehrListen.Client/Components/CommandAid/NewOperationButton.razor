@@ -1,0 +1,28 @@
+@inherits NotesComponent
+
+@if (Notes.HasAny())
+{
+    <div class="ca-panel">
+        <div class="mb-2">Auf diesem Gerät sind Eingaben zu einem Einsatz gespeichert, zuletzt geändert am @Notes.LastChange("")?.ToString("dd.MM.yyyy 'um' HH:mm") Uhr.</div>
+        @if (_confirm)
+        {
+            <div class="fw-semibold mb-2">Alle Haken, Zeiten und Zahlen löschen? Das lässt sich nicht rückgängig machen.</div>
+            <button class="btn btn-danger" style="min-height:44px;" @onclick="Clear">Alles löschen</button>
+            <button class="btn btn-outline-secondary" style="min-height:44px;" @onclick="() => _confirm = false">Abbrechen</button>
+        }
+        else
+        {
+            <button class="btn btn-outline-danger" style="min-height:44px;" @onclick="() => _confirm = true">Neuer Einsatz</button>
+        }
+    </div>
+}
+
+@code {
+    private bool _confirm;
+
+    private async Task Clear()
+    {
+        _confirm = false;
+        await Notes.ClearAsync("");
+    }
+}

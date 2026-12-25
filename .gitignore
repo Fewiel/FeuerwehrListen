@@ -21,3 +21,10 @@ auto-update.log
 docker-compose.override.yml
 # Build-generierte Helfer-Downloads (entstehen im Docker-Build)
 FeuerwehrListen/wwwroot/downloads/
+
+# Server-lokale Einstellungen fuer docker compose (FWL_BIND_ADDRESS, FWL_ALLOWED_HOSTS, ...)
+.env
+
+# Datenbank-Sicherungen und Status des Auto-Updates
+backups/
+.auto-update-rejected

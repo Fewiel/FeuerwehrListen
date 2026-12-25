@@ -35,13 +35,13 @@ public class ExportController : ControllerBase
             
             return File(pdfBytes, "application/pdf", fileName);
         }
-        catch (ArgumentException ex)
+        catch (ArgumentException)
         {
-            return NotFound(new ApiError { Error = ex.Message });
+            return NotFound(new ApiError { Error = "Not found" });
         }
-        catch (Exception ex)
+        catch (Exception)
         {
-            return StatusCode(500, new ApiError { Error = "Export failed", Details = ex.Message });
+            return StatusCode(500, new ApiError { Error = "Export failed" });
         }
     }
 
@@ -61,13 +61,13 @@ public class ExportController : ControllerBase
             
             return File(pdfBytes, "application/pdf", fileName);
         }
-        catch (ArgumentException ex)
+        catch (ArgumentException)
         {
-            return NotFound(new ApiError { Error = ex.Message });
+            return NotFound(new ApiError { Error = "Not found" });
         }
-        catch (Exception ex)
+        catch (Exception)
         {
-            return StatusCode(500, new ApiError { Error = "Export failed", Details = ex.Message });
+            return StatusCode(500, new ApiError { Error = "Export failed" });
         }
     }
 
@@ -87,13 +87,13 @@ public class ExportController : ControllerBase
 
             return File(pdfBytes, "application/pdf", fileName);
         }
-        catch (ArgumentException ex)
+        catch (ArgumentException)
         {
-            return NotFound(new ApiError { Error = ex.Message });
+            return NotFound(new ApiError { Error = "Not found" });
         }
-        catch (Exception ex)
+        catch (Exception)
         {
-            return StatusCode(500, new ApiError { Error = "Export failed", Details = ex.Message });
+            return StatusCode(500, new ApiError { Error = "Export failed" });
         }
     }
 
@@ -111,9 +111,9 @@ public class ExportController : ControllerBase
             var fileName = $"Mitgliederliste_{DateTime.Now:yyyyMMdd}.pdf";
             return File(pdfBytes, "application/pdf", fileName);
         }
-        catch (Exception ex)
+        catch (Exception)
         {
-            return StatusCode(500, new ApiError { Error = "Export failed", Details = ex.Message });
+            return StatusCode(500, new ApiError { Error = "Export failed" });
         }
     }
 
@@ -141,9 +141,9 @@ public class ExportController : ControllerBase
             
             return File(pdfBytes, "application/pdf", fileName);
         }
-        catch (Exception ex)
+        catch (Exception)
         {
-            return StatusCode(500, new ApiError { Error = "Export failed", Details = ex.Message });
+            return StatusCode(500, new ApiError { Error = "Export failed" });
         }
     }
 }

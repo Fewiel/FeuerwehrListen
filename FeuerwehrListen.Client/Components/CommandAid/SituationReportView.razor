@@ -1,0 +1,47 @@
+@using FeuerwehrListen.Client.Models
+@inherits NotesComponent
+@inject IJSRuntime JS
+
+@* Lageuebersicht zum Lesen und Drucken (auch "Als PDF sichern" im Druckdialog). *@
+@if (Notes.Loaded)
+{
+    var report = new SituationReport(Content, Page, Notes);
+    <div class="ca-report @(report.IsWide ? "ca-report-wide" : "")">
+        <h1>Lageübersicht @report.Title</h1>
+        <p class="text-muted">Stand: @report.CreatedAt.ToString("dd.MM.yyyy, HH:mm") Uhr. Gibt nur wieder, was auf diesem Gerät eingetragen ist.</p>
+        <button class="btn btn-primary mb-3 ca-noprint" style="min-height:44px;" @onclick='() => JS.InvokeVoidAsync("print")'><i class="bi bi-printer me-1"></i>Drucken oder als PDF sichern</button>
+        @foreach (var part in report.Sections)
+        {
+            <section @key="part.Title">
+                <h2>@part.Title</h2>
+                @foreach (var line in part.Lines)
+                {
+                    <div class="ca-line">
+                        @if (line.Label is not null) { <div class="l">@line.Label</div> }
+                        @if (line.Items.Count == 1) { <div class="ca-text">@line.Items[0]</div> }
+                        else { <ul class="mb-0">@foreach (var item in line.Items) { <li>@item</li> }</ul> }
+                    </div>
+                }
+                @if (part.Tool == CommandAidPage.ToolBuilding) { <BuildingHouse Building="new BuildingCheck(Notes)" ReadOnly="true" /> }
+                else if (part.Tool == CommandAidPage.ToolPersons)
+                {
+                    <PersonsTable ReadOnly="true" />
+                    <div class="mt-3"><PersonsTable Triage="true" ReadOnly="true" /></div>
+                }
+                else if (part.Tool == CommandAidPage.ToolPlanning) { <PlanningTable ReadOnly="true" /> }
+            </section>
+        }
+    </div>
+    <style>
+        .ca-report { background: #fff; padding: 16px; border-radius: 12px; }
+        .ca-report h1 { font-size: 1.5rem; }
+        .ca-line { margin-bottom: 8px; overflow-wrap: anywhere; }
+        .ca-line .l { font-size: .85rem; color: #5C5853; }
+    </style>
+    <CommandAidPrintStyle Wide="report.IsWide" />
+}
+
+@code {
+    [Parameter, EditorRequired] public CommandAidPage Page { get; set; } = default!;
+    [Parameter, EditorRequired] public CommandAidContent Content { get; set; } = default!;
+}

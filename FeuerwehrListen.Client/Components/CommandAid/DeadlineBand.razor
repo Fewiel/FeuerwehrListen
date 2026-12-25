@@ -1,0 +1,21 @@
+@using FeuerwehrListen.Client.Models
+@inherits NotesComponent
+
+@* Laufende Fristen auf jeder Seite, ausser auf der Seite der Frist selbst. *@
+@foreach (var (target, block) in Running)
+{
+    var until = new OperationTimes(Notes, block.Id!).Until(block.Minutes)!.Value;
+    <a @key="block.Id" href="/fuehrungshilfen/@target.Id" class="d-block mb-3" style="background:#C8102E;color:#fff;border-radius:10px;padding:12px 16px;text-decoration:none;font-weight:600;">
+        <SecondTicker Running="true"><i class="bi bi-alarm me-2"></i>@block.Text: @(until > Notes.Now ? $"noch {OperationTimes.Format(until - Notes.Now)}, bis {until:HH:mm} Uhr" : $"Frist abgelaufen um {until:HH:mm} Uhr")</SecondTicker>
+    </a>
+}
+
+@code {
+    [Parameter, EditorRequired] public CommandAidContent Content { get; set; } = default!;
+    [Parameter] public CommandAidPage? Page { get; set; }
+
+    private IEnumerable<(CommandAidPage Page, CommandAidBlock Block)> Running => Content.Pages.Where(p => p != Page)
+        .SelectMany(p => p.Blocks.Where(b => b.Type == CommandAidBlock.Deadline).Select(b => (p, b)))
+        .Where(x => new OperationTimes(Notes, x.b.Id!) is { Start: not null, End: null })
+        .DistinctBy(x => x.b.Id);
+}

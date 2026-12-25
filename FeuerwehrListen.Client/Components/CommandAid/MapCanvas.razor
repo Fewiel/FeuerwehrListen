@@ -1,0 +1,88 @@
+@using FeuerwehrListen.Client.Models
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+@* Karte mit Nordpfeil, Quellenangabe und Zoom; ChildContent steht oben links (Wind). *@
+<div class="ca-map">
+    <canvas id="@_id" role="img" aria-label="Karte von @Map.Name und Umgebung, Norden ist oben"></canvas>
+    @if (_failed)
+    {
+        <div class="ca-map-note">Die Karte konnte nicht geladen werden. <button class="btn btn-sm btn-secondary mt-2" @onclick="Attach">Erneut versuchen</button></div>
+    }
+    else if (!_ready) { <div class="ca-map-note"><em>Karte wird geladen…</em></div> }
+    <div class="ca-map-box" style="top:8px;left:8px;">@ChildContent</div>
+    <div class="ca-map-box text-center fw-bold" style="top:8px;right:8px;" role="img" aria-label="Nordpfeil">
+        N<br /><svg width="16" height="28" viewBox="0 0 18 34" aria-hidden="true"><path d="M9 0L18 34L9 26.5L0 34Z" fill="#003B70" /></svg>
+    </div>
+    <div class="ca-map-zoom ca-noprint">
+        <button class="btn btn-light border" aria-label="Karte vergrößern" @onclick="() => Zoom(1.6)">+</button>
+        <button class="btn btn-light border" aria-label="Karte verkleinern" @onclick="() => Zoom(1 / 1.6)">−</button>
+    </div>
+    <div class="ca-map-source">@Map.Source</div>
+</div>
+
+<style>
+    .ca-map { position: relative; border: 1px solid #003B70; background: #F6F4EE; user-select: none; -webkit-user-select: none; }
+    .ca-map canvas { display: block; width: 100%; height: 56vh; min-height: 300px; cursor: grab; }
+    .ca-map-box { position: absolute; background: rgba(255,255,255,.92); border: 1px solid #003B70; color: #003B70; padding: 4px 8px; font-size: .8rem; line-height: 1.3; pointer-events: none; }
+    .ca-map-zoom { position: absolute; right: 8px; bottom: 26px; display: flex; flex-direction: column; gap: 8px; }
+    .ca-map-zoom button { width: 48px; height: 48px; font-size: 1.4rem; line-height: 1; }
+    .ca-map-source { position: absolute; left: 0; bottom: 0; background: rgba(255,255,255,.85); padding: 1px 4px; font-size: 9px; line-height: 11px; }
+    .ca-map-note { position: absolute; top: 40%; left: 10%; right: 10%; text-align: center; }
+    @@media print { 
+        .ca-map { width: -webkit-fit-content; width: fit-content; margin: 0 auto; break-inside: avoid; }
+        .ca-map canvas { width: auto; height: auto; min-height: 0; max-width: 180mm; max-height: 150mm; }
+     }
+</style>
+
+@code {
+    /// <summary>Was ueber der Karte liegt, in Kartenmetern. Aufbau wie in command-map.js.</summary>
+    public sealed record Marker(double X, double Y, string Color, string Letter);
+    public sealed record Numbered(double X, double Y, int Number);
+    public sealed record Overlay(IEnumerable<Marker> Places, Marker? Selected, int Radius, IEnumerable<Numbered> Staging, IEnumerable<Numbered> Care,
+        IEnumerable<MapPoint>? Plume, MapPoint? Source, int Danger, IEnumerable<MapPoint> Hit);
+
+    [Parameter, EditorRequired] public CommandAidMap Map { get; set; } = default!;
+    [Parameter, EditorRequired] public Overlay Content { get; set; } = default!;
+    /// <summary>Angetippter Punkt und Meter je Pixel.</summary>
+    [Parameter] public EventCallback<(MapPoint At, double MetersPerPixel)> OnTap { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    private readonly string _id = "karte-" + Guid.NewGuid().ToString("N");
+    private DotNetObjectReference<MapCanvas>? _self;
+    private bool _ready;
+    private bool _failed;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            _self = DotNetObjectReference.Create(this);
+            await Attach();
+        }
+        else await JS.InvokeVoidAsync("commandMap.overlay", _id, Content);
+    }
+
+    private async Task Attach()
+    {
+        if (_failed) await JS.InvokeVoidAsync("commandMap.detach", _id);
+        _failed = false;
+        _ready = await JS.InvokeAsync<bool>("commandMap.attach", _id, CommandAidService.FileUrl(Map.File), Map.Name, _self);
+        _failed = !_ready;
+        StateHasChanged(); // danach zeichnet OnAfterRender die Orte
+    }
+
+    [JSInvokable]
+    public Task Tapped(double x, double y, double metersPerPixel) => OnTap.InvokeAsync((new MapPoint(x, y), metersPerPixel));
+
+    public ValueTask FocusAsync(MapPoint at, int radius) => JS.InvokeVoidAsync("commandMap.focus", _id, at.X, at.Y, radius);
+
+    private ValueTask Zoom(double factor) => JS.InvokeVoidAsync("commandMap.zoom", _id, factor);
+
+    public async ValueTask DisposeAsync()
+    {
+        try { await JS.InvokeVoidAsync("commandMap.detach", _id); }
+        catch (Exception ex) when (ex is JSDisconnectedException or InvalidOperationException) { /* Verbindung schon weg bzw. nie gerendert */ }
+        _self?.Dispose();
+    }
+}
