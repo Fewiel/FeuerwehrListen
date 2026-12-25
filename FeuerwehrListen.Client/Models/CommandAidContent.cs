@@ -15,6 +15,8 @@ public sealed class CommandAidContent
     /// <summary>Ids der Seiten im Hauptmenue.</summary>
     public List<string> Start { get; set; } = new();
     public List<CommandAidPage> Pages { get; set; } = new();
+    /// <summary>Angaben fuer das Werkzeug "map".</summary>
+    public CommandAidMap? Map { get; set; }
 
     public CommandAidPage? Page(string? id) => Pages.FirstOrDefault(p => p.Id == id);
 
@@ -47,7 +49,8 @@ public sealed class CommandAidPage
     public const string ToolBuilding = "building";
     public const string ToolPlanning = "planning";
     public const string ToolReport = "report";
-    public static readonly string[] Tools = { ToolPersons, ToolBuilding, ToolPlanning, ToolReport };
+    public const string ToolMap = "map";
+    public static readonly string[] Tools = { ToolPersons, ToolBuilding, ToolPlanning, ToolReport, ToolMap };
 
     public bool IsMenu => Entries.Count > 0;
     public bool IsDocument => File != null || Images.Count > 0;

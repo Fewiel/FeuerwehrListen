@@ -1,0 +1,37 @@
+using FeuerwehrListen.Client.Models;
+
+namespace FeuerwehrListen.Client.Services;
+
+/// <summary>Lage in Metern vom Nullpunkt der Karte; X nach Osten, Y nach Sueden.</summary>
+public readonly record struct MapPoint(double X, double Y)
+{
+    public double DistanceTo(MapPoint other) => Math.Sqrt((other.X - X) * (other.X - X) + (other.Y - Y) * (other.Y - Y));
+
+    public string DirectionTo(MapPoint other) => MapGeometry.DirectionText((int)Math.Round(Math.Atan2(other.X - X, Y - other.Y) * 180 / Math.PI) + 360);
+}
+
+/// <summary>Moeglicher Raum in der Naehe eines Ortes, mit Nummer fuer Karte und Liste.</summary>
+public sealed record NearbyArea(CommandAidPlace Area, MapPoint At, int Meters, string Direction, int Number);
+
+public static class MapGeometry
+{
+    private static readonly string[] Directions = { "N", "NO", "O", "SO", "S", "SW", "W", "NW" };
+
+    public static string DirectionText(int degrees) => Directions[(int)Math.Round(degrees % 360 / 45.0) % 8];
+
+    /// <summary>Umrechnung wie in tools/karte/karte_bauen.py.</summary>
+    public static MapPoint At(CommandAidMap map, CommandAidPlace place) =>
+        new((place.Lon - map.Lon) * 111320 * Math.Cos(map.Lat * Math.PI / 180), (map.Lat - place.Lat) * 111250);
+
+    /// <summary>Raeume im Umkreis um den Ort, der naechste zuerst. Der Ort selbst zaehlt nicht.</summary>
+    public static List<NearbyArea> Nearby(CommandAidMap map, CommandAidPlace place, IEnumerable<CommandAidPlace> areas, int radius)
+    {
+        var center = At(map, place);
+        return areas.Select(a => (Area: a, At: At(map, a)))
+            .Select(a => (a.Area, a.At, Meters: center.DistanceTo(a.At)))
+            .Where(a => a.Meters <= radius && a.Meters > 1 && a.Area.Name != place.Name)
+            .OrderBy(a => a.Meters)
+            .Select((a, i) => new NearbyArea(a.Area, a.At, (int)(a.Meters / 10) * 10, center.DirectionTo(a.At), i + 1))
+            .ToList();
+    }
+}

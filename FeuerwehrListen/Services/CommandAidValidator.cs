@@ -19,6 +19,8 @@ public static class CommandAidValidator
         UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow
     };
     private static readonly Regex Id = new("^[a-z0-9][a-z0-9_.-]{0,59}$");
+    private static readonly Regex Station = new("^[A-Z0-9]{3,6}$");
+    private static readonly Regex Color = new("^#[0-9A-Fa-f]{6}$");
     private static readonly Regex Phone = new(@"^\+?[0-9][0-9 ()/\-]{1,29}$");
 
     public static CommandAidContent Parse(string json)
@@ -64,10 +66,36 @@ public static class CommandAidValidator
             if (page.Tool != null && !CommandAidPage.Tools.Contains(page.Tool))
                 errors.Add($"{where}: Das Werkzeug „{page.Tool}“ gibt es nicht. Erlaubt: {string.Join(", ", CommandAidPage.Tools)}.");
             if (page.Tool == CommandAidPage.ToolReport) Target(where, page.Topic);
+            if (page.Tool == CommandAidPage.ToolMap && content.Map == null) errors.Add($"{where}: Für die Karte fehlt der Abschnitt „map“.");
             foreach (var block in page.Blocks) CheckBlock(where, block, errors, lists, Target, File);
         }
+        if (content.Map != null) CheckMap(content.Map, errors, File);
         return errors;
     }
+
+    private static void CheckMap(CommandAidMap map, List<string> errors, Action<string, string> file)
+    {
+        const string where = "Karte";
+        file(where, map.File);
+        if (!map.File.EndsWith(".bin", StringComparison.Ordinal)) errors.Add($"{where}: „file“ muss die Kartendatei (.bin) nennen.");
+        if (string.IsNullOrWhiteSpace(map.Name)) errors.Add($"{where}: „name“ fehlt.");
+        // Kartendaten (z. B. OpenStreetMap) duerfen nur mit Quellenangabe gezeigt werden.
+        if (string.IsNullOrWhiteSpace(map.Source)) errors.Add($"{where}: „source“ (Quellenangabe) fehlt.");
+        if (!IsPosition(map.Lat, map.Lon)) errors.Add($"{where}: „lat“/„lon“ sind keine gültige Lage.");
+        if (map.WeatherStation != null && !Station.IsMatch(map.WeatherStation)) errors.Add($"{where}: „{map.WeatherStation}“ ist keine Stationskennung des DWD.");
+        var kinds = new HashSet<string>();
+        foreach (var kind in map.Kinds)
+        {
+            if (!Id.IsMatch(kind.Id) || !kinds.Add(kind.Id)) errors.Add($"{where}: Die Ortsart „{kind.Id}“ ist doppelt oder enthält unerlaubte Zeichen.");
+            if (string.IsNullOrWhiteSpace(kind.Title) || kind.Letter.Length is 0 or > 2 || !Color.IsMatch(kind.Color))
+                errors.Add($"{where}: Ortsart „{kind.Id}“ braucht „title“, „letter“ (höchstens 2 Zeichen) und „color“ (#RRGGBB).");
+        }
+        foreach (var place in map.Places.Where(p => !kinds.Contains(p.Kind ?? ""))) errors.Add($"{where}: Die Ortsart „{place.Kind}“ von „{place.Name}“ gibt es nicht.");
+        foreach (var place in map.Places.Concat(map.Staging).Concat(map.Care).Where(p => string.IsNullOrWhiteSpace(p.Name) || !IsPosition(p.Lat, p.Lon)))
+            errors.Add($"{where}: Der Ort „{place.Name}“ hat keinen Namen oder keine gültige Lage.");
+    }
+
+    private static bool IsPosition(double lat, double lon) => lat is > -85 and < 85 and not 0 && lon is >= -180 and <= 180;
 
     private static void CheckBlock(string where, CommandAidBlock block, List<string> errors, HashSet<string> lists, Action<string, string?> target, Action<string, string> file)
     {

@@ -16,12 +16,13 @@ public sealed class CommandAidStore
     public const long MaxUpload = 60 * 1024 * 1024;
     /// <summary>Groesse nach dem Entpacken - schuetzt vor Zip-Bomben.</summary>
     private const long MaxUnpacked = 120 * 1024 * 1024;
+    private static readonly byte[] MapHeader = "KARTE1\0"u8.ToArray();
     private const int MaxFiles = 500;
 
     private static readonly Dictionary<string, string> Types = new(StringComparer.Ordinal)
     {
         [".pdf"] = "application/pdf", [".webp"] = "image/webp", [".png"] = "image/png",
-        [".jpg"] = "image/jpeg", [".jpeg"] = "image/jpeg"
+        [".jpg"] = "image/jpeg", [".jpeg"] = "image/jpeg", [".bin"] = "application/octet-stream"
     };
     private static readonly Regex FileName = new("^[A-Za-z0-9][A-Za-z0-9_-]{0,79}\\.[a-z]{3,4}$");
 
@@ -80,6 +81,8 @@ public sealed class CommandAidStore
             var errors = CommandAidValidator.Check(content, files);
             if (errors.Count > 0)
                 return (false, string.Join(" ", errors.Take(5)) + (errors.Count > 5 ? $" … und {errors.Count - 5} weitere Fehler." : ""));
+            if (content.Map != null && !IsMap(Path.Combine(temp, content.Map.File)))
+                return (false, $"„{content.Map.File}“ ist keine Kartendatei (siehe tools/karte).");
 
             Swap(temp);
             _json = json;
@@ -151,6 +154,13 @@ public sealed class CommandAidStore
                 await target.WriteAsync(buffer.AsMemory(0, read));
             }
         }
+    }
+
+    private static bool IsMap(string path)
+    {
+        using var file = File.OpenRead(path);
+        var head = new byte[MapHeader.Length];
+        return file.ReadAtLeast(head, head.Length, throwOnEndOfStream: false) == head.Length && head.AsSpan().SequenceEqual(MapHeader);
     }
 
     private void Swap(string temp)

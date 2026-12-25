@@ -1,0 +1,140 @@
+@using FeuerwehrListen.Client.Models
+@inherits NotesComponent
+@inject CommandAidService Service
+@inject IJSRuntime JS
+
+@if (Notes.Loaded)
+{
+    var input = new SpreadInput(Notes, Hour);
+    var plume = _spread ? input.Plume : null;
+    var staging = _selected is null ? new() : MapGeometry.Nearby(Map, _selected, Map.Staging, Radius);
+    var care = _selected is null ? new() : MapGeometry.Nearby(Map, _selected, Map.Care, Radius);
+    var hit = plume is null ? new() : Map.Places.Select(p => (Place: p, At: At(p))).Where(p => plume.Covers(p.At)).OrderBy(p => plume.Source.DistanceTo(p.At)).ToList();
+
+    <div class="btn-group w-100 mb-2 ca-noprint" role="group" aria-label="Ansicht">
+        <button class="btn @(_spread ? "btn-outline-primary" : "btn-primary")" style="min-height:44px;" aria-pressed="@(_spread ? "false" : "true")" @onclick="() => _spread = false">Orte</button>
+        <button class="btn @(_spread ? "btn-primary" : "btn-outline-primary")" style="min-height:44px;" aria-pressed="@(_spread ? "true" : "false")" @onclick="() => { _spread = true; _selected = null; }">Gefahrstoffausbreitung</button>
+    </div>
+    @if (Map.Kinds.Count > 0)
+    {
+        <div class="ca-kinds ca-noprint">
+            @foreach (var kind in Map.Kinds)
+            {
+                var shown = !_hidden.Contains(kind.Id);
+                <button type="button" role="checkbox" aria-checked="@(shown ? "true" : "false")" class="@(shown ? "" : "off")" @onclick="() => Toggle(kind.Id)">
+                    <span style="background:@(shown ? kind.Color : "#bbb");">@kind.Letter</span>@kind.Title
+                </button>
+            }
+        </div>
+    }
+    <MapCanvas @ref="_canvas" Map="Map" OnTap="Tap" Content="Draw(input, plume, staging, care, hit.Select(h => h.At))">
+        @if (Hour is { } hour)
+        {
+            <div class="d-flex align-items-center" style="gap:10px;">
+                <svg width="22" height="40" viewBox="0 0 18 34" role="img" aria-label="Wind weht nach @MapGeometry.DirectionText(hour.From + 180)" style="transform:rotate(@((hour.From + 180) % 360)deg);"><path d="M9 0L18 34L9 26.5L0 34Z" fill="#C8102E" /></svg>
+                <div>
+                    <b>Wind aus @MapGeometry.DirectionText(hour.From) (@hour.From°)</b>
+                    @if (hour.Speed is not null) { <div>@hour.Speed km/h@(hour.Gusts is null ? "" : $", Böen {hour.Gusts}")</div> }
+                    <div>DWD-Vorhersage @Notes.Local(hour.Time).ToString("%H") Uhr</div>
+                </div>
+            </div>
+        }
+        else { @(_wind is null ? "Wind wird geladen…" : "Windrichtung nicht verfügbar") }
+    </MapCanvas>
+
+    <button class="btn btn-outline-primary mt-2 ca-noprint" style="min-height:44px;" @onclick='() => JS.InvokeVoidAsync("print")'><i class="bi bi-printer me-1"></i>Karte und Angaben drucken</button>
+
+    @if (_spread) { <MapSpreadForm Input="input" HasForecast="Hour is not null" Hit="hit" /> }
+    else if (_selected is null) { <p class="mt-2 ca-noprint">Tippe auf einen Ort, um mögliche Bereitstellungs- und Betreuungsräume zu sehen.</p> }
+    else { <MapPlaceDetails Place="_selected" Radius="Radius" OnRadius="SetRadius" Staging="staging" Care="care" OnClose="() => _selected = null" /> }
+    <p class="small text-muted mt-3">Stand: @Notes.Now.ToString("dd.MM.yyyy, HH:mm") Uhr.@(Map.WeatherStation is null ? "" : " Winddaten: Deutscher Wetterdienst.")</p>
+    <CommandAidPrintStyle />
+}
+
+<style>
+    .ca-kinds { display: flex; overflow-x: auto; gap: 4px; margin-bottom: 4px; }
+    .ca-kinds button { display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 6px; background: none; border: 0; white-space: nowrap; font-size: .9rem; }
+    .ca-kinds button.off { color: #6b6b6b; text-decoration: line-through; }
+    .ca-kinds span { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; color: #fff; font-weight: 700; font-size: .8rem; }
+</style>
+
+@code {
+    private const string RadiusKey = "karte/umkreis";
+    /// <summary>So nah (in Pixeln) muss man einen Ort treffen.</summary>
+    private const int Reach = 26;
+    private static readonly TimeSpan WindEvery = TimeSpan.FromMinutes(10);
+
+    [Parameter, EditorRequired] public CommandAidMap Map { get; set; } = default!;
+
+    private readonly HashSet<string> _hidden = new();
+    private readonly CancellationTokenSource _stop = new();
+    private MapCanvas? _canvas;
+    private CommandAidPlace? _selected;
+    private bool _spread;
+    private List<WindHour>? _wind;
+
+    /// <summary>Vorhersage fuer jetzt; null, wenn keine Stunde nah genug liegt.</summary>
+    private WindHour? Hour => _wind?.Where(h => (h.Time - Notes.Now).Duration() <= TimeSpan.FromHours(1)).MinBy(h => (h.Time - Notes.Now).Duration());
+    private int Radius => int.TryParse(Notes[RadiusKey], out var r) ? r : 500;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        using var timer = new PeriodicTimer(WindEvery);
+        try
+        {
+            do
+            {
+                var wind = await Service.GetWindAsync();
+                // Ohne Netz gilt die geladene Vorhersage weiter.
+                if (wind.Count > 0 || _wind is null) _wind = wind;
+                if (_stop.IsCancellationRequested) return;
+                StateHasChanged();
+            } while (await timer.WaitForNextTickAsync(_stop.Token));
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    private MapPoint At(CommandAidPlace place) => MapGeometry.At(Map, place);
+
+    private MapCanvas.Marker Mark(CommandAidPlace place)
+    {
+        var kind = Map.Kinds.First(k => k.Id == place.Kind);
+        var at = At(place);
+        return new(at.X, at.Y, kind.Color, kind.Letter);
+    }
+
+    private IEnumerable<CommandAidPlace> Shown => Map.Places.Where(p => !_hidden.Contains(p.Kind!));
+
+    private MapCanvas.Overlay Draw(SpreadInput input, SpreadPlume? plume, List<NearbyArea> staging, List<NearbyArea> care, IEnumerable<MapPoint> hit) => new(
+        Shown.Where(p => p != _selected).Select(Mark), _selected is null ? null : Mark(_selected), Radius,
+        staging.Select(a => new MapCanvas.Numbered(a.At.X, a.At.Y, a.Number)), care.Select(a => new MapCanvas.Numbered(a.At.X, a.At.Y, a.Number)),
+        plume?.Outline(), _spread ? input.Source : null, input.DrawnDanger, hit);
+
+    private async Task Tap((MapPoint At, double MetersPerPixel) tap)
+    {
+        if (_spread) { await new SpreadInput(Notes, Hour).SetSourceAsync(tap.At); return; }
+        var place = Shown.MinBy(p => At(p).DistanceTo(tap.At));
+        if (place is null || At(place).DistanceTo(tap.At) > Reach * tap.MetersPerPixel) return;
+        _selected = place;
+        await _canvas!.FocusAsync(At(place), Radius);
+    }
+
+    private async Task SetRadius(int radius)
+    {
+        await Notes.SetAsync(RadiusKey, radius.ToString());
+        if (_selected is not null) await _canvas!.FocusAsync(At(_selected), radius);
+    }
+
+    private void Toggle(string kind)
+    {
+        if (!_hidden.Remove(kind)) _hidden.Add(kind);
+        if (_selected?.Kind is { } selected && _hidden.Contains(selected)) _selected = null;
+    }
+
+    public override void Dispose()
+    {
+        _stop.Cancel();
+        base.Dispose();
+    }
+}

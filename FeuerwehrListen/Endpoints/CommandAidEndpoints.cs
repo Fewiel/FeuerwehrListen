@@ -1,3 +1,4 @@
+using FeuerwehrListen.Client.Models;
 using FeuerwehrListen.Services;
 using Microsoft.AspNetCore.Mvc;
 
@@ -21,6 +22,13 @@ public static class CommandAidEndpoints
             // Telefonnummern und interne Unterlagen gehoeren in keinen gemeinsamen Zwischenspeicher.
             http.Response.Headers.CacheControl = "private, no-cache";
             return Results.File(file.Path, file.Type, lastModified: File.GetLastWriteTimeUtc(file.Path));
+        });
+
+        // Stundenwerte des Windes zur Karte; leer, wenn keine Station hinterlegt oder der DWD nicht erreichbar ist.
+        app.MapGet("/client-api/command-aid/wind", async (CommandAidStore store, WindForecastService wind) =>
+        {
+            var station = store.Json is { } json ? CommandAidValidator.Parse(json).Map?.WeatherStation : null;
+            return Results.Json(station == null ? new List<WindHour>() : await wind.GetAsync(station));
         });
 
         var admin = app.MapGroup("/client-api/admin/command-aid").RequireAuthorization("Admin").DisableAntiforgery();

@@ -305,6 +305,7 @@ builder.Services.AddSingleton<SidebarService>();
 builder.Services.AddSingleton<SettingsService>();
 builder.Services.AddSingleton<DutyRosterService>();
 builder.Services.AddSingleton<CommandAidStore>();
+builder.Services.AddSingleton<WindForecastService>();
 builder.Services.AddScoped<TagRenderService>();
 // AppContextService wird von Client-Komponenten (NavMenu, Home, …) injiziert. Beim
 // Server-Rendering (iOS-12-/Server-Modus + Prerender) rendert der SERVER diese Komponenten,

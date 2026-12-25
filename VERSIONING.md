@@ -73,3 +73,5 @@ Beim Erhöhen von MAJOR/MINOR wird der rechte Teil auf 0 gesetzt.
   Menschenrettung, Meldefrist mit Restzeit auf jeder Seite, Kräfteansatz; Eingaben bleiben auf dem Gerät
 * **3.18.0** – Führungshilfen: Einsatzwerkzeuge (Patientenübersicht mit Sichtung, Gebäudekontrolle, Einsatzplanung)
   und Lageübersicht über alle Eingaben, druckbar bzw. als PDF
+* **3.19.0** – Führungshilfen: eigene Karte ohne Kartendienst mit Orten, möglichen Bereitstellungs- und
+  Betreuungsräumen, Windvorhersage des DWD und grober Abschätzung der Gefahrstoffausbreitung, druckbar

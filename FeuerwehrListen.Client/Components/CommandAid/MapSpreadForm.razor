@@ -1,0 +1,49 @@
+@using FeuerwehrListen.Client.Models
+
+@* Eingaben zur Gefahrstoffausbreitung und die Orte, die in der Keule liegen. *@
+<section class="mt-3">
+    <div class="d-flex justify-content-between align-items-center">
+        <h2 class="my-0">Gefahrstoffausbreitung</h2>
+        @if (Input.Source is not null) { <button class="btn btn-link ca-noprint" style="min-height:44px;" @onclick="Input.ResetAsync">Zurücksetzen</button> }
+    </div>
+    @if (Input.Plume is null)
+    {
+        <p class="fw-semibold">@(Input.Source is not null ? "Die Einsatzstelle steht in der Karte. Für die Keule fehlt die Windrichtung: trage sie unten ein."
+            : Input.Wind is null ? "Es liegt keine Windrichtung vor. Trage sie unten ein und tippe dann auf die Einsatzstelle in der Karte."
+            : "Tippe in der Karte auf die Einsatzstelle.")</p>
+    }
+    <MapStepper Title="Wind aus" Value="@(Input.Wind is { } wind ? $"{MapGeometry.DirectionText(wind)} ({wind}°)" : "unbekannt")" Step="10" OnChange="Input.TurnWindAsync" />
+    @if (Input.WindIsManual && HasForecast) { <button class="btn btn-link px-0 ca-noprint" style="min-height:44px;" @onclick="Input.ForecastWindAsync">Windrichtung wieder vom DWD übernehmen</button> }
+    <MapChoice Title="Windstärke" Options="SpreadInput.Strengths" Chosen="Input.Strength ?? -1" OnChoose="Input.SetStrengthAsync" />
+    <MapChoice Title="Menge" Options="Amounts" Chosen="Input.Large ? 1 : 0" OnChoose="i => Input.SetLargeAsync(i == 1)" />
+    <MapChoice Title="Zeit" Options="Times" Chosen="Input.Night ? 1 : 0" OnChoose="i => Input.SetNightAsync(i == 1)" />
+    <MapChoice Title="Freisetzung" Options="Releases" Chosen="Input.Burst ? 1 : 0" OnChoose="i => Input.SetBurstAsync(i == 1)" />
+    <p class="fw-bold mt-3 mb-1">In der Stofftabelle nachschlagen: @Input.TableColumn</p>
+    <MapStepper Title="Gefahrenbereich" Value="@Meters(Input.Danger)" Step="10" OnChange="Input.ChangeDangerAsync" />
+    <MapStepper Title="Schutzabstand windabwärts" Value="@Meters(Input.Downwind)" Step="100" OnChange="Input.ChangeDownwindAsync" />
+    @if (Input.Plume is { } plume)
+    {
+        <h2 style="color:#B00020;">Orte im Bereich</h2>
+        @if (Hit.Count == 0) { <p>Keiner der eingetragenen Orte liegt im Bereich.</p> }
+        @foreach (var (place, at) in Hit)
+        {
+            <div class="d-flex justify-content-between py-1" style="gap:10px;break-inside:avoid;">
+                <span>@place.Name</span><span class="text-end">@plume.Meters(at) m@(plume.InDangerZone(at) ? ", Gefahrenbereich" : "")</span>
+            </div>
+        }
+    }
+    <p class="small mt-3">Grobe Abschätzung, kein Ersatz für Messung oder Ausbreitungsrechnung. Die Keule ist so lang und an der breitesten Stelle so breit wie der Schutzabstand, den du aus deiner Stofftabelle einträgst; das Guidebook selbst nennt den Bereich als Quadrat dieser Kantenlänge. Bei Bebauung, Bewuchs, Kaltluft, Niederschlag oder wechselndem Wind größer wählen und die Lage laufend prüfen.</p>
+    <p class="small text-muted">Verfahren: Emergency Response Guidebook 2024 (US-Verkehrsministerium), Tabellen 1 und 3; Gefahrenbereich nach FwDV 500.</p>
+</section>
+
+@code {
+    private static readonly string[] Amounts = { "klein, bis 208 l", "groß, über 208 l" };
+    private static readonly string[] Times = { "Tag", "Nacht" };
+    private static readonly string[] Releases = { "fortlaufend", "schlagartig, Abstände doppelt" };
+
+    [Parameter, EditorRequired] public SpreadInput Input { get; set; } = default!;
+    [Parameter] public bool HasForecast { get; set; }
+    [Parameter, EditorRequired] public List<(CommandAidPlace Place, MapPoint At)> Hit { get; set; } = default!;
+
+    private string Meters(int value) => $"{value} m" + (Input.Burst ? $" (gezeichnet {value * 2} m)" : "");
+}

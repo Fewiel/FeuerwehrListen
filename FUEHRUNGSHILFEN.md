@@ -19,7 +19,7 @@ und überstehen Updates. Sie sind nur mit dem Modulrecht `commandaid` abrufbar.
 
 ## Paket
 
-ZIP mit `inhalt.json` und den Dateien, die darin genannt sind (`.pdf`, `.png`, `.jpg`, `.webp`; Namen ohne
+ZIP mit `inhalt.json` und den Dateien, die darin genannt sind (`.pdf`, `.png`, `.jpg`, `.webp`, `.bin` für die Karte; Namen ohne
 Umlaute und Leerzeichen). Höchstens 60 MB, entpackt 120 MB. Enthält das Paket keine Dateien, genügt die
 `inhalt.json` allein. Ein Reverse-Proxy davor muss Uploads dieser Größe zulassen (nginx: `client_max_body_size`).
 
@@ -89,12 +89,46 @@ Punkts sind die Haken gespeichert.
 | `building` | Gebäudekontrolle: Haus aus Geschossen und Nutzungseinheiten, Antippen wechselt durchsucht / Brand / verraucht / offen |
 | `planning` | Einsatzplanung: Tabelle Priorität, Gefahr / Problem, Taktik, Umsetzung, Nachforderung |
 | `report` | Lageübersicht zur Seite in `topic`, z. B. `{ "id": "lage_brand", "title": "Lageübersicht", "tool": "report", "topic": "brand" }` |
+| `map` | Karte mit Orten, Räumen und Gefahrstoffausbreitung, siehe unten |
 
 Jedes Werkzeug gibt es einmal: Alle Seiten, die darauf verweisen, zeigen dieselben Eingaben.
 
 Die **Lageübersicht** gibt nur wieder, was eingetragen ist, mit Uhrzeit; alles andere steht als „offen“ da.
 Sie folgt den Bausteinen der Seite: Checklisten, Uhr, Frist, Zahl und verlinkte Werkzeuge. Gedruckt oder als
 PDF gesichert wird sie über den Druckdialog des Geräts. Jede Seite mit Eingaben lässt sich auch einzeln drucken.
+
+### Karte
+
+```json
+"map": {
+  "file": "karte.bin", "name": "Musterstadt", "lat": 51.95, "lon": 7.35, "weatherStation": "10315",
+  "source": "Karte: © OpenStreetMap-Mitwirkende (ODbL), Overture Maps, Microsoft, Esri",
+  "kinds":   [ { "id": "schule", "title": "Schulen", "letter": "S", "color": "#7A4B00" } ],
+  "places":  [ { "kind": "schule", "name": "Grundschule", "info": "Schulweg 1", "lat": 51.951, "lon": 7.352 } ],
+  "staging": [ { "name": "Festplatz", "info": "ca. 2.000 m²", "lat": 51.953, "lon": 7.349 } ],
+  "care":    [ { "name": "Sporthalle", "info": "Schulweg 3", "lat": 51.952, "lon": 7.351 } ]
+}
+```
+
+Der Abschnitt steht neben `pages`. Die Kartendatei baut [`tools/karte/karte_bauen.py`](tools/karte/karte_bauen.py)
+aus freien Kartendaten; `lat`/`lon` sind dieselben Werte wie beim Bauen. Die Karte braucht keinen Kartendienst im
+Internet und bleibt nach dem ersten Öffnen im Speicher, bis die App geschlossen wird.
+
+* **Orte**: Ein angetippter Ort zeigt mögliche Bereitstellungsräume (`staging`) und Betreuungsräume (`care`) im
+  Umkreis von 300, 500 oder 1000 m, die Entfernung in Luftlinie. Es sind nur die eingetragenen Vorschläge.
+* **Gefahrstoffausbreitung**: Antippen setzt die Einsatzstelle. Gezeichnet werden der Gefahrenbereich (Vorgabe
+  50 m nach FwDV 500) und windabwärts eine Keule, so lang und an der breitesten Stelle so breit wie der
+  Schutzabstand. Verfahren: Emergency Response Guidebook 2024. Die App enthält **keine Stoffdaten**: Den
+  Schutzabstand trägt die Einsatzleitung aus ihrer Stofftabelle ein, die App nennt nur die passende Spalte.
+  Das ist eine grobe Abschätzung und ersetzt keine Messung.
+* **Wind**: Vorhersage MOSMIX des Deutschen Wetterdienstes für `weatherStation` (Kennung aus dem
+  [Stationskatalog](https://www.dwd.de/DE/leistungen/met_verfahren_mosmix/mosmix_stationskatalog.cfg)). Der Server
+  holt sie von `opendata.dwd.de`; ohne Station oder Verbindung wird die Windrichtung von Hand eingestellt.
+
+**Lizenzen:** OpenStreetMap-Daten stehen unter der [ODbL](https://www.openstreetmap.org/copyright), die
+Quellenangabe in `source` ist deshalb Pflicht und steht immer in der Karte. Overture führt je nach Gebiet weitere
+Quellen ([Übersicht](https://docs.overturemaps.org/attribution/)), die dazugehören. Daten des Deutschen
+Wetterdienstes sind frei nutzbar, solange die Quelle genannt wird. Im Quellcode liegen keine Kartendaten.
 
 ## Eingaben im Einsatz
 
