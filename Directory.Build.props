@@ -1,6 +1,6 @@
 <Project>
   <!-- Versionsnummer der App (Server + Client). Regeln: VERSIONING.md -->
   <PropertyGroup>
-    <Version>3.22.2</Version>
+    <Version>3.22.3</Version>
   </PropertyGroup>
 </Project>

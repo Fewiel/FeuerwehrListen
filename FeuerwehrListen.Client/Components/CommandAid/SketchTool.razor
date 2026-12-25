@@ -62,11 +62,11 @@ else
 
     @if (!IsEmpty)
     {
-        <h2>Übersicht</h2>
-        <div class="list-group mb-3">
+        <h2 class="ca-noprint">Übersicht</h2>
+        <div class="list-group mb-3 ca-noprint">
             @foreach (var item in Items)
             {
-                <button type="button" class="list-group-item list-group-item-action d-flex align-items-center" style="gap:12px;min-height:56px;break-inside:avoid;" @onclick="() => SelectAsync(item)">
+                <button type="button" class="list-group-item list-group-item-action d-flex align-items-center" style="gap:12px;min-height:56px;" @onclick="() => SelectAsync(item)">
                     @if (item is SketchSymbol symbol) { <img src="@_urls[symbol.Name]" alt="" width="56" height="38" style="background:#fff;border:1px solid #555;" /> }
                     else { <svg width="56" height="38" aria-hidden="true"><path d="M6 32L22 10L34 26L50 6" fill="none" stroke="@(((SketchShape)item).Color)" stroke-width="4" stroke-dasharray="@(((SketchShape)item).Dashed ? "8 6" : null)" /></svg> }
                     <span style="flex:1;min-width:0;overflow-wrap:anywhere;">
@@ -78,11 +78,18 @@ else
         </div>
         <button class="btn btn-outline-primary ca-noprint" style="min-height:44px;" @onclick="PrintAsync"><i class="bi bi-printer me-1"></i>Lage drucken</button>
     }
-    <p class="small text-muted mt-3">
+    <p class="small text-muted mt-3 ca-noprint">
         Stand: @DateTimeOffset.FromUnixTimeMilliseconds(Sketches.Current.Changed).ToLocalTime().ToString("dd.MM.yyyy, HH:mm") Uhr. Die Lagen bleiben auf diesem Gerät.
         Taktische Zeichen: LAGEskizze, <a href="taktische-zeichen-lizenz.txt" target="_blank">MIT-Lizenz</a>.
     </p>
     <CommandAidPrintStyle />
+    @* Gedruckt wird nur die Karte, so gross wie das Blatt es zulaesst. Die Quellenangabe in der Karte muss bleiben. *@
+    <style>
+        @@media print {
+            .ca h1 { display: none; }
+            .ca .ca-map canvas { max-width: 180mm; max-height: 250mm; }
+        }
+    </style>
 }
 
 @code {

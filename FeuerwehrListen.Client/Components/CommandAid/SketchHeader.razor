@@ -13,10 +13,6 @@
         }
     </div>
 </details>
-<div class="d-none d-print-block mb-2">
-    <h2 class="mt-0">Lagedarstellung</h2>
-    @foreach (var field in Fields.Where(f => f.Get(Sketch).Length > 0)) { <span class="me-4">@field.Title: <b>@field.Get(Sketch)</b></span> }
-</div>
 
 @code {
     private sealed record Field(string Id, string Title, Func<SituationSketch, string> Get, Action<SituationSketch, string> Set);
