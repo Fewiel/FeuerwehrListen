@@ -76,15 +76,18 @@ builder.Services.AddAuthentication("FwCookie")
             var access = ctx.HttpContext.RequestServices.GetRequiredService<FeuerwehrListen.Services.UserAccessService>();
             var info = await access.GetAsync(ctx.Principal?.Identity?.Name);
             var stamp = ctx.Principal?.FindFirst(FeuerwehrListen.Services.UserAccessService.StampClaim)?.Value;
-            // Sitzung von vor 3.14 (ohne Stempel): NICHT abmelden - angemeldete Geraete sollen
-            // eingeloggt bleiben. Stattdessen Rollen und Stempel aus dem aktuellen Konto
-            // uebernehmen und das Cookie still erneuern.
+            // Sitzung von vor 3.14 (ohne Stempel): NICHT abmelden - wer angemeldet ist, soll
+            // angemeldet bleiben. Stattdessen Rollen aus dem aktuellen Konto uebernehmen und das
+            // Cookie still erneuern. Den Stempel gibt es erst, wenn er stabil ist (StampStable):
+            // Solange das Konto noch den alten SHA-256-Hash hat, wuerde ihn der naechste Login
+            // (Umstellung auf PBKDF2) veraendern und alle anderen Geraete abmelden.
             if (info != null && stamp == null && ctx.Principal?.Identity is System.Security.Claims.ClaimsIdentity old
                 && !FeuerwehrListen.Services.UserAccessService.LegacySessionsRevoked.ContainsKey(old.Name ?? ""))
             {
                 var claims = old.Claims.Where(c => c.Type != System.Security.Claims.ClaimTypes.Role).ToList();
                 claims.AddRange(info.Roles.Select(r => new System.Security.Claims.Claim(System.Security.Claims.ClaimTypes.Role, r)));
-                claims.Add(new System.Security.Claims.Claim(FeuerwehrListen.Services.UserAccessService.StampClaim, info.Stamp));
+                if (info.StampStable)
+                    claims.Add(new System.Security.Claims.Claim(FeuerwehrListen.Services.UserAccessService.StampClaim, info.Stamp));
                 ctx.ReplacePrincipal(new System.Security.Claims.ClaimsPrincipal(
                     new System.Security.Claims.ClaimsIdentity(claims, "FwCookie", System.Security.Claims.ClaimTypes.Name, System.Security.Claims.ClaimTypes.Role)));
                 ctx.ShouldRenew = true;

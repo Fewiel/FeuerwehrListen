@@ -8,9 +8,10 @@
     </div>
     @if (Input.Plume is null)
     {
-        <p class="fw-semibold">@(Input.Source is not null ? "Die Einsatzstelle steht in der Karte. Für die Keule fehlt die Windrichtung: trage sie unten ein."
-            : Input.Wind is null ? "Es liegt keine Windrichtung vor. Trage sie unten ein und tippe dann auf die Einsatzstelle in der Karte."
-            : "Tippe in der Karte auf die Einsatzstelle.")</p>
+        <p class="fw-semibold">@(Input.Source is null && Input.Wind is null ? "Es liegt keine Windrichtung vor. Trage sie unten ein und tippe dann auf die Einsatzstelle in der Karte."
+            : Input.Source is null ? "Tippe in der Karte auf die Einsatzstelle."
+            : Input.Wind is null ? "Die Einsatzstelle steht in der Karte. Für die Keule fehlt die Windrichtung: trage sie unten ein."
+            : "Die Einsatzstelle steht in der Karte. Für die Keule fehlt der Schutzabstand aus deiner Stofftabelle: trage ihn unten ein.")</p>
     }
     <MapStepper Title="Wind aus" Value="@(Input.Wind is { } wind ? $"{MapGeometry.DirectionText(wind)} ({wind}°)" : "unbekannt")" Step="10" OnChange="Input.TurnWindAsync" />
     @if (Input.WindIsManual && HasForecast) { <button class="btn btn-link px-0 ca-noprint" style="min-height:44px;" @onclick="Input.ForecastWindAsync">Windrichtung wieder vom DWD übernehmen</button> }
@@ -20,7 +21,8 @@
     <MapChoice Title="Freisetzung" Options="Releases" Chosen="Input.Burst ? 1 : 0" OnChoose="i => Input.SetBurstAsync(i == 1)" />
     <p class="fw-bold mt-3 mb-1">In der Stofftabelle nachschlagen: @Input.TableColumn</p>
     <MapStepper Title="Gefahrenbereich" Value="@Meters(Input.Danger)" Step="10" OnChange="Input.ChangeDangerAsync" />
-    <MapStepper Title="Schutzabstand windabwärts" Value="@Meters(Input.Downwind)" Step="100" OnChange="Input.ChangeDownwindAsync" />
+    <MapStepper Title="Schutzabstand windabwärts" Value="@(Input.EnteredDownwind is null ? $"{SpreadInput.DefaultDownwind} m (Vorschlag, noch nicht eingetragen)" : Meters(Input.Downwind))"
+                Step="100" OnChange="Input.ChangeDownwindAsync" />
     @if (Input.Plume is { } plume)
     {
         <h2 style="color:#B00020;">Orte im Bereich</h2>

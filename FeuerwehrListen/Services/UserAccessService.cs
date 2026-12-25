@@ -62,6 +62,15 @@ public sealed class UserAccessService
         /// Benutzer-Verknuepfung. Steht im Cookie; weicht er ab, ist die Sitzung ungueltig.</summary>
         public string Stamp { get; init; } = "";
 
+        /// <summary>
+        /// Bleibt der Stempel beim naechsten Login gleich? Er enthaelt den Passwort-Hash, und ein
+        /// Konto mit altem SHA-256-Hash bekommt beim naechsten Login einen PBKDF2-Hash - damit
+        /// aendert sich der Stempel, ohne dass jemand sein Passwort geaendert haette. Sitzungen
+        /// ohne Stempel bekommen deshalb erst einen, wenn er stabil ist (sonst wuerde die
+        /// Umstellung alle anderen Geraete desselben Kontos abmelden).
+        /// </summary>
+        public bool StampStable { get; init; }
+
         /// <summary>Vollzugang: Admin oder Modulrecht "*" (Mitglieder nie).</summary>
         public bool IsFull => IsAdmin || (!IsMember && Modules == null);
 
@@ -105,7 +114,8 @@ public sealed class UserAccessService
                 info = info with
                 {
                     Roles = linkedRole == null ? new[] { "Member" } : new[] { "Member", linkedRole },
-                    Stamp = ComputeStamp(m!.PasswordHash, "Member", linkedRole, linked?.Id.ToString(), linked?.PasswordHash)
+                    Stamp = ComputeStamp(m!.PasswordHash, "Member", linkedRole, linked?.Id.ToString(), linked?.PasswordHash),
+                    StampStable = IsFinalHash(m.PasswordHash) && IsFinalHash(linked?.PasswordHash)
                 };
             }
         }
@@ -118,7 +128,8 @@ public sealed class UserAccessService
                 LeadershipCircle: user.Role == UserRole.Admin ? LeadershipCircles.Small : LeadershipCircles.None)
             {
                 Roles = new[] { user.Role.ToString() },
-                Stamp = ComputeStamp(user.PasswordHash, user.Role.ToString(), user.HasListAccess ? "list" : "nolist")
+                Stamp = ComputeStamp(user.PasswordHash, user.Role.ToString(), user.HasListAccess ? "list" : "nolist"),
+                StampStable = IsFinalHash(user.PasswordHash)
             };
         }
         _cache.Set(key, info, CacheTtl);
@@ -177,6 +188,11 @@ public sealed class UserAccessService
 
     /// <summary>Claim-Name des Sicherheitsstempels im Auth-Cookie.</summary>
     public const string StampClaim = "fw_stamp";
+
+    /// <summary>Hash, der sich nicht mehr allein durch die Umstellung auf PBKDF2 aendert
+    /// (kein Hash = kein Passwort gesetzt, aendert sich beim Setzen ohnehin bewusst).</summary>
+    private static bool IsFinalHash(string? hash) =>
+        string.IsNullOrEmpty(hash) || hash.StartsWith("pbkdf2$", StringComparison.Ordinal);
 
     private static string ComputeStamp(params string?[] parts)
     {

@@ -39,7 +39,7 @@
         <div class="card mb-3"><div class="list-group list-group-flush">
             @foreach (var row in Block.Rows)
             {
-                <a class="list-group-item list-group-item-action ca-row" href="tel:@Dial(row.Text!)">
+                <a class="list-group-item list-group-item-action ca-row" href="tel:@PhoneNumber.Dial(row.Text)">
                     <div><div class="fw-semibold">@row.Label</div><div>@row.Text</div></div>
                     <i class="bi bi-telephone-fill"></i>
                 </a>
@@ -100,6 +100,4 @@
         CommandAidPage.ToolBuilding when new BuildingCheck(Notes) is { IsDrawn: true } building => building.Progress,
         _ => ""
     };
-
-    private static string Dial(string number) => new(number.Where(c => char.IsAsciiDigit(c) || c == '+').ToArray());
 }

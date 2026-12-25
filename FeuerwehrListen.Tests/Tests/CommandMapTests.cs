@@ -59,6 +59,9 @@ public class CommandMapTests
         var forecast = new WindHour(DateTimeOffset.Now, 180, 25, null);
         var input = new SpreadInput(notes, forecast);
         await input.SetSourceAsync(new MapPoint(12.34, -5));
+        // Ohne eingetragenen Schutzabstand wird nichts gezeichnet - der Vorschlag ist keine Abschaetzung.
+        Assert.That(input.Plume, Is.Null);
+        await input.ChangeDownwindAsync(0);
         Assert.That((input.Plume!.WindFrom, input.Plume.Danger, input.Plume.Downwind), Is.EqualTo((180, 50, 500)));
         Assert.That(input.Strength, Is.EqualTo(2));
 
@@ -69,6 +72,7 @@ public class CommandMapTests
 
         await input.ResetAsync();
         Assert.That(input.Plume, Is.Null);
+        Assert.That(input.EnteredDownwind, Is.Null);
         Assert.That(new SpreadInput(notes, null).Wind, Is.Null);
     }
 

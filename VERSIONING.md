@@ -76,3 +76,6 @@ Beim Erhöhen von MAJOR/MINOR wird der rechte Teil auf 0 gesetzt.
 * **3.19.0** – Führungshilfen: eigene Karte ohne Kartendienst mit Orten, möglichen Bereitstellungs- und
   Betreuungsräumen, Windvorhersage des DWD und grober Abschätzung der Gefahrstoffausbreitung, druckbar
 * **3.19.1** – Führungshilfen: Kräfteansatz in Gruppen direkt in der Uhr der Menschenrettung
+* **3.19.2** – Führungshilfen: Keule erst mit eingetragenem Schutzabstand, Lageübersicht zeigt jede
+  Checkliste samt Textfeld, Telefonnummern mit „(0)“ wählen richtig, Auswahlfelder der Karte passen
+  aufs Handy; alte Sitzungen bleiben beim Umstellen der Passwort-Hashes angemeldet
