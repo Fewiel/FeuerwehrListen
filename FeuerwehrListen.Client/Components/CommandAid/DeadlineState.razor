@@ -1,5 +1,5 @@
 @using FeuerwehrListen.Client.Models
-@inject OperationNotes Notes
+@inherits NotesComponent
 
 @* Stand der Frist unter einem Checkpunkt, der zu ihrer Seite fuehrt. *@
 @if (Page.Blocks.FirstOrDefault(b => b.Type == CommandAidBlock.Deadline) is { } block)

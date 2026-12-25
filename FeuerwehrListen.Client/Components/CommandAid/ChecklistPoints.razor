@@ -1,5 +1,5 @@
 @using FeuerwehrListen.Client.Models
-@inject OperationNotes Notes
+@inherits NotesComponent
 
 @* Punkte einer Checkliste; Unterlisten erscheinen eingerueckt, solange ihr Punkt abgehakt ist. *@
 @if (List.Note is not null) { <div class="small text-muted px-3 pt-2">@List.Note</div> }

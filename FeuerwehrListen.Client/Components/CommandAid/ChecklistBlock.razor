@@ -1,5 +1,5 @@
 @using FeuerwehrListen.Client.Models
-@inject OperationNotes Notes
+@inherits NotesComponent
 
 @if (List is null || !Notes.Loaded) { <p><em>Lade…</em></p> }
 else

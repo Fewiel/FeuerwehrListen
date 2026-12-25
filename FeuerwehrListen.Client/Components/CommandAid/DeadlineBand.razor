@@ -1,5 +1,5 @@
 @using FeuerwehrListen.Client.Models
-@inject OperationNotes Notes
+@inherits NotesComponent
 
 @* Laufende Fristen auf jeder Seite, ausser auf der Seite der Frist selbst. *@
 @foreach (var (target, block) in Running)

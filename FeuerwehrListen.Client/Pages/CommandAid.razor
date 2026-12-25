@@ -4,8 +4,7 @@
 @using System.Net
 @using FeuerwehrListen.Client.Models
 @inject CommandAidService Service
-@inject OperationNotes Notes
-@implements IDisposable
+@inherits NotesComponent
 
 <PageTitle>@(_page?.Title ?? "Führungshilfen")</PageTitle>
 
@@ -71,17 +70,11 @@
         else Show();
     }
 
-    protected override void OnInitialized() => Notes.Changed += Refresh;
-
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         // Neu lesen, auch wenn der Dienst schon Daten hat: ein zweites Fenster kann sie geaendert haben.
         if (firstRender) await Notes.LoadAsync();
     }
-
-    private void Refresh() => InvokeAsync(StateHasChanged);
-
-    public void Dispose() => Notes.Changed -= Refresh;
 
     private async Task Load()
     {
