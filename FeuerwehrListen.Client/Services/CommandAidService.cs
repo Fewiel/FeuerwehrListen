@@ -55,6 +55,13 @@ public sealed class CommandAidService
         else _trail.Add(id);
     }
 
+    /// <summary>Pegelstaende; null, wenn sie gerade nicht abrufbar sind.</summary>
+    public async Task<GaugeReadings?> GetGaugesAsync()
+    {
+        try { return await _http.GetFromJsonAsync<GaugeReadings?>("client-api/command-aid/gauges"); }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException) { return null; }
+    }
+
     /// <summary>Karte eines Tages; der Stand in der Adresse holt eine neue Fassung am Browser-Speicher vorbei.</summary>
     public static string FireIndexUrl(FireIndexInfo info, int day) => $"/client-api/command-aid/fire-index/{day}?v={info.Issued.ToUnixTimeSeconds()}";
 

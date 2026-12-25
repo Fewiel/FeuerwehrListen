@@ -85,3 +85,4 @@ Beim Erhöhen von MAJOR/MINOR wird der rechte Teil auf 0 gesetzt.
 * **3.22.1** – Führungshilfen: Lagedarstellung als Reiter der Karte statt als eigene Seite
 * **3.22.2** – Führungshilfen: Umkreis auf der Karte um jede beliebige Stelle, nicht nur um hinterlegte Orte
 * **3.22.3** – Führungshilfen: Druck der Lagedarstellung zeigt nur die Karte
+* **3.23.0** – Führungshilfen: Pegelstände aus dem Hochwasserportal NRW

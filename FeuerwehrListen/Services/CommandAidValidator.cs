@@ -20,6 +20,7 @@ public static class CommandAidValidator
     };
     private static readonly Regex Id = new("^[a-z0-9][a-z0-9_.-]{0,59}$");
     private static readonly Regex Station = new("^[A-Z0-9]{3,6}$");
+    private static readonly Regex Gauge = new("^[0-9]{5,20}$");
     private static readonly Regex Color = new("^#[0-9A-Fa-f]{6}$");
     private static readonly Regex Phone = new(@"^\+?[0-9][0-9 ()/\-]{1,29}$");
 
@@ -131,6 +132,10 @@ public static class CommandAidValidator
                 break;
             case CommandAidBlock.KeywordList:
                 Required(block.Keywords.Count > 0 && block.Keywords.All(k => k.Name.Length > 0), "keywords/name");
+                break;
+            case CommandAidBlock.Gauges:
+                Required(block.Rows.Count > 0 && block.Rows.All(r => r.Label.Length > 0), "rows/label");
+                foreach (var r in block.Rows.Where(r => !Gauge.IsMatch(r.Text ?? ""))) errors.Add($"{where}: „{r.Text}“ ({r.Label}) ist keine Stationsnummer.");
                 break;
             case CommandAidBlock.KeywordSearch or CommandAidBlock.FireIndex:
                 break;

@@ -64,6 +64,7 @@ Umlaute und Leerzeichen). Höchstens 60 MB, entpackt 120 MB. Enthält das Paket 
 | `number` | `id`, `text`, `max` | Auswahl einer Zahl als eigener Kasten |
 | `search` | `text` (Beschriftung), `entries` (`label`, `keys`, `rows`) | Suchfeld über viele Einträge, z. B. Kurzwahlen je Kreis; findet Kürzel aus `keys` und Text aus `label` |
 | `fireIndex` | – | Graslandfeuerindex: Karten des Deutschen Wetterdienstes für heute und die vier Folgetage. Der Server holt sie von `www.wettergefahren.de`; eine Stufe je Ort gibt es dort nicht. Die Quelle bitte unter `source` der Seite nennen |
+| `gauges` | `rows` (`label` = Name, `text` = Stationsnummer) | Pegelstände aus dem [Hochwasserportal NRW](https://hochwasserportal.nrw), Wert und Messzeit; ist das Portal nicht erreichbar, erscheint ein Hinweis statt alter Werte |
 
 ### Checklisten
 

@@ -86,10 +86,12 @@ public sealed class CommandAidBlock
     public const string Search = "search";
     /// <summary>Karten des Graslandfeuerindex vom Deutschen Wetterdienst.</summary>
     public const string FireIndex = "fireIndex";
+    /// <summary>Pegelstaende aus dem Hochwasserportal NRW.</summary>
+    public const string Gauges = "gauges";
 
     public static readonly string[] Types =
         { Heading, Paragraph, Bullets, Facts, Letters, Picture, Phones, Websites, KeywordList, KeywordSearch, Link,
-            Checklist, Timer, Deadline, Number, Search, FireIndex };
+            Checklist, Timer, Deadline, Number, Search, FireIndex, Gauges };
 
     public string Type { get; set; } = "";
     public string? Text { get; set; }
@@ -115,6 +117,12 @@ public sealed class CommandAidBlock
 
 /// <summary>Stand und Anzahl der Karten zum Graslandfeuerindex, die erste gilt fuer heute.</summary>
 public sealed record FireIndexInfo(DateTimeOffset Issued, int Maps);
+
+/// <summary>Letzte Wasserstaende und wann sie abgerufen wurden.</summary>
+public sealed record GaugeReadings(DateTimeOffset CheckedAt, List<GaugeReading> Gauges);
+
+/// <param name="Time">Zeitpunkt der Messung.</param>
+public sealed record GaugeReading(string Station, string Value, string Unit, DateTimeOffset? Time);
 
 public sealed class CommandAidNumber
 {

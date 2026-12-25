@@ -136,7 +136,7 @@ else if (Notes.Loaded)
     private CommandAidPlace FreePlace(MapPoint at)
     {
         var (lat, lon) = MapGeometry.Position(Map, at);
-        return new() { Name = "Gewählte Stelle", Info = FormattableString.Invariant($"{lat:0.00000}, {lon:0.00000}"), Lat = lat, Lon = lon };
+        return new() { Name = "Eigener Punkt", Info = FormattableString.Invariant($"frei in der Karte gewählt ({lat:0.00000}, {lon:0.00000})"), Lat = lat, Lon = lon };
     }
 
     private async Task SetRadius(int radius)

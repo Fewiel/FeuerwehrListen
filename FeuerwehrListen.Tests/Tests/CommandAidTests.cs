@@ -140,6 +140,31 @@ public class CommandAidTests
         Assert.That(await service.MapAsync(0), Is.Null);
     }
 
+    // ---------------------------------------------------------- Pegelstaende
+
+    [Test]
+    public async Task Pegelstaende_nennen_nur_die_gewuenschten_Pegel()
+    {
+        const string json = """
+            [ { "station_no": "10001", "ts_value": "0.42", "ts_unitsymbol": "m", "timestamp": "2026-12-25T14:00:00+01:00" },
+              { "station_no": "10002", "ts_value": 112, "ts_unitsymbol": "", "ts_unit": "cm", "timestamp": "unbekannt" },
+              { "station_no": "10003", "ts_value": null, "ts_unitsymbol": "m" },
+              { "station_no": "10004", "ts_value": "3.33", "ts_unitsymbol": "m" } ]
+            """;
+        var service = new GaugeService(new Web(_ => Encoding.UTF8.GetBytes(json)), NullLogger<GaugeService>.Instance);
+        var readings = await service.GetAsync(new HashSet<string> { "10001", "10002", "10003" });
+        Assert.That(readings!.Gauges, Is.EqualTo(new[]
+        {
+            new GaugeReading("10001", "0,42", "m", new DateTimeOffset(2026, 12, 25, 14, 0, 0, TimeSpan.FromHours(1))),
+            new GaugeReading("10002", "112", "cm", null)
+        }));
+    }
+
+    [TestCase("<html/>")]
+    [TestCase("{}")]
+    public async Task Ohne_lesbare_Pegeldatei_gibt_es_keine_Werte(string answer) =>
+        Assert.That(await new GaugeService(new Web(_ => Encoding.UTF8.GetBytes(answer)), NullLogger<GaugeService>.Instance).GetAsync(new HashSet<string> { "10001" }), Is.Null);
+
     private sealed class Web(Func<string, byte[]> answer) : HttpMessageHandler, IHttpClientFactory
     {
         public static readonly DateTimeOffset Issued = new(2026, 7, 1, 4, 0, 0, TimeSpan.Zero);
