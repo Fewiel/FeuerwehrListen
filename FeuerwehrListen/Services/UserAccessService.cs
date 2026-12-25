@@ -29,7 +29,8 @@ public sealed class UserAccessService
         NetworkAccessService.ModuleFireSafety,
         ModuleFireSafetyLink,
         NetworkAccessService.ModuleCalendar,
-        NetworkAccessService.ModuleDefects
+        NetworkAccessService.ModuleDefects,
+        NetworkAccessService.ModuleDutyRoster
     };
 
     private static readonly TimeSpan CacheTtl = TimeSpan.FromSeconds(60);

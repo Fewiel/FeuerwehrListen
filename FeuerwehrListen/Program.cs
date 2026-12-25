@@ -303,6 +303,7 @@ builder.Services.AddScoped<NextcloudService>();
 
 builder.Services.AddSingleton<SidebarService>();
 builder.Services.AddSingleton<SettingsService>();
+builder.Services.AddSingleton<DutyRosterService>();
 builder.Services.AddScoped<TagRenderService>();
 // AppContextService wird von Client-Komponenten (NavMenu, Home, …) injiziert. Beim
 // Server-Rendering (iOS-12-/Server-Modus + Prerender) rendert der SERVER diese Komponenten,
@@ -845,6 +846,7 @@ app.MapGet("/client-api/app-context", (HttpContext http, SettingsService setting
             fireSafety = allowed.Contains(NetworkAccessService.ModuleFireSafety),
             defects = allowed.Contains(NetworkAccessService.ModuleDefects),
             calendar = allowed.Contains(NetworkAccessService.ModuleCalendar),
+            dutyRoster = allowed.Contains(NetworkAccessService.ModuleDutyRoster),
             fireSafetyLink = allowed.Contains(UserAccessService.ModuleFireSafetyLink),
             leadership = allowed.Contains(NetworkAccessService.ModuleLeadership),
             // Listen & Daten (abgeschlossene Listen, Archiv) - nur mit Vollzugang.
@@ -1084,6 +1086,7 @@ app.MapGet("/client-api/auth/me", (HttpContext ctx) =>
 // Fuehrungskreis - eigene Dateien unter Endpoints/.
 app.MapMemberArea();
 app.MapLeadership();
+app.MapDutyRoster();
 
 // ================== SSO-Provider (OAuth2 Authorization Code Flow) ========================
 // FeuerwehrListen als Identity-Provider fuer interne Systeme (z.B. alarmmonitor). Bewusst unter
@@ -1911,6 +1914,13 @@ admin.MapPost("/nextcloud/test", async (NextcloudService nc, SettingsService set
         pass = null;
     }
     var (ok, message) = await nc.TestConnectionAsync(req?.Url, req?.User, pass);
+    return Results.Json(new { ok, message });
+});
+
+// Einsatzfuehrungsdienst: "Dienstplan testen" mit dem Link aus dem Formular.
+admin.MapPost("/duty-roster/test", async (DutyRosterService roster, DutyRosterTestReq req) =>
+{
+    var (ok, message) = await roster.TestAsync(req.Url);
     return Results.Json(new { ok, message });
 });
 
@@ -3573,6 +3583,7 @@ public record DefectReportRequest(string Description, int? VehicleId, string? Cu
 public record DefectStatusRequest(string NewStatus, string? Comment, string? MemberNumber);
 // B4: Nextcloud-Verbindungstest. Alle Felder optional -> null testet die gespeicherten Settings.
 public record NextcloudTestReq(string? Url, string? User, string? Pass);
+public record DutyRosterTestReq(string? Url);
 // B8: Live-Neuberechnung der Gesamtstaerke aus noch ungespeicherten externen Kraeften + Fahrzeug-Staerken.
 public record ReportStrengthReq(List<ExtForceReq>? ExternalForces, List<VsReq>? VehicleStrengths);
 

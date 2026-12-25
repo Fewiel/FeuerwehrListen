@@ -140,6 +140,31 @@
                 </div>
             </div></div>
 
+            <div class="card mb-4"><div class="card-header"><i class="bi bi-person-badge me-2"></i>Einsatzführungsdienst</div><div class="card-body">
+                <p class="text-muted">
+                    Zeigt im Mitgliederbereich, wer gerade Einsatzführungsdienst hat und wer danach übernimmt.
+                    Grundlage ist ein Dienstplan als Excel-Datei auf OneDrive (Aufbau: <code>EINSATZFUEHRUNGSDIENST.md</code>).
+                    Wer den Bereich sieht, legst du je Mitglied bzw. Benutzer unter „Bereiche“ fest.
+                </p>
+                <div class="mb-3">
+                    <label class="form-label">Freigabe-Link zum Dienstplan</label>
+                    <input class="form-control" placeholder="https://1drv.ms/x/…" @bind:get='Get("DutyRoster.Url")' @bind:set='(string v) => Set("DutyRoster.Url", v)' />
+                    <small class="text-muted">Freigabe „Jeder mit dem Link kann anzeigen“. Leer = Bereich ausgeschaltet.</small>
+                </div>
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <button type="button" class="btn btn-outline-primary" @onclick="TestDutyRoster" disabled="@_drTesting">
+                        @if (_drTesting) { <span class="spinner-border spinner-border-sm me-1"></span> }
+                        <i class="bi bi-plug me-1"></i>Dienstplan testen
+                    </button>
+                    @if (!string.IsNullOrEmpty(_drTestMessage))
+                    {
+                        <span class="@(_drTestOk ? "text-success" : "text-danger")">
+                            <i class="bi @(_drTestOk ? "bi-check-circle-fill" : "bi-exclamation-triangle-fill") me-1"></i>@_drTestMessage
+                        </span>
+                    }
+                </div>
+            </div></div>
+
             <div class="card mb-4"><div class="card-header"><i class="bi bi-envelope me-2"></i>E-Mail SMTP</div><div class="card-body">
                 @Text("Smtp.Host", "SMTP Host")
                 @Num("Smtp.Port", "SMTP Port", min: 1, max: 65535)
@@ -266,6 +291,11 @@
     private bool _ncTestOk;
     private string _ncTestMessage = string.Empty;
 
+    // Dienstplan-Test (Einsatzfuehrungsdienst)
+    private bool _drTesting;
+    private bool _drTestOk;
+    private string _drTestMessage = string.Empty;
+
     // Logo-/Icon-Upload
     private bool _logoBusy;
     private string? _logoError;
@@ -351,6 +381,28 @@
         finally
         {
             _ncTesting = false;
+        }
+    }
+
+    private async Task TestDutyRoster()
+    {
+        _drTesting = true;
+        _drTestMessage = string.Empty;
+        try
+        {
+            var resp = await Http.PostAsJsonAsync("client-api/admin/duty-roster/test", new { url = Get("DutyRoster.Url").Trim() });
+            var result = resp.IsSuccessStatusCode ? await resp.Content.ReadFromJsonAsync<NcTestResult>() : null;
+            _drTestOk = result?.ok ?? false;
+            _drTestMessage = result?.message ?? "Test fehlgeschlagen.";
+        }
+        catch
+        {
+            _drTestOk = false;
+            _drTestMessage = "Test fehlgeschlagen.";
+        }
+        finally
+        {
+            _drTesting = false;
         }
     }
 

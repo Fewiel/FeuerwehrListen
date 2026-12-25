@@ -52,6 +52,10 @@ public static class SettingKeys
     /// (Altdaten). Bestimmt, wie lange deren Fahrzeuge im Kalender belegt sind.</summary>
     public const string CalendarFireSafetyWatchDefaultHours = "Calendar.FireSafetyWatchDefaultHours";
 
+    /// <summary>Freigabe-Link (OneDrive) zum Dienstplan des Einsatzfuehrungsdienstes.
+    /// Leer = der Bereich ist ausgeschaltet.</summary>
+    public const string DutyRosterUrl = "DutyRoster.Url";
+
     // --- Zugriffsschutz ---
 
     // Login ist immer Pflicht (aus jedem Netz). Die frueheren netzbasierten Einstellungen

@@ -65,3 +65,5 @@ Beim Erhöhen von MAJOR/MINOR wird der rechte Teil auf 0 gesetzt.
   entfernt, Kiosk nur über Gerätekonten**, Upload nur echter Bilder, abgeschlossene Listen nach 48 h nur mit
   Vollzugang, `/api` per Cookie nur für Admins, PKCE im SSO, Tag-Helfer ohne Pfad-Parameter,
   Auto-Update mit Fast-Forward-Prüfung und DB-Sicherung
+* **3.15.0** – Einsatzführungsdienst: im Mitgliederbereich sehen, wer gerade Dienst hat und wer danach
+  übernimmt (Dienstplan aus einer Excel-Datei auf OneDrive, eigener Bereich je Mitglied/Benutzer/Gerät)

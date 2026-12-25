@@ -1,0 +1,105 @@
+@page "/einsatzfuehrungsdienst"
+@layout MainLayout
+@using System.Net.Http.Json
+@using FeuerwehrListen.Client.Models
+@inject HttpClient Http
+@implements IDisposable
+
+<PageTitle>Einsatzführungsdienst</PageTitle>
+
+<div class="container mt-4" style="max-width:720px;">
+    <h1 class="mb-3">Einsatzführungsdienst</h1>
+
+    @if (_loadError)
+    {
+        <div class="alert alert-danger">Daten konnten nicht geladen werden.</div>
+        <button class="btn btn-secondary" @onclick="Load"><i class="bi bi-arrow-clockwise me-1"></i>Erneut versuchen</button>
+    }
+    else if (_data is null) { <p><em>Lade…</em></p> }
+    else if (!_data.Available)
+    {
+        <div class="alert alert-danger">Der Dienstplan ist gerade nicht abrufbar.</div>
+        <button class="btn btn-secondary" @onclick="Load"><i class="bi bi-arrow-clockwise me-1"></i>Erneut versuchen</button>
+    }
+    else
+    {
+        @if (_data.Failed)
+        {
+            <div class="alert alert-warning"><i class="bi bi-exclamation-triangle me-1"></i>Der Dienstplan ist gerade nicht abrufbar. Angezeigt wird der Stand von @_data.LoadedAt?.ToString("dd.MM.yyyy HH:mm") Uhr.</div>
+        }
+
+        <div class="card mb-3" style="border-left:6px solid #C8102E;"><div class="card-body">
+            <div class="small text-muted text-uppercase">Jetzt im Dienst</div>
+            @if (_data.Current is { } c)
+            {
+                <div style="font-size:1.6rem;font-weight:700;overflow-wrap:anywhere;">@(c.Person ?? "Niemand eingetragen")</div>
+                <div class="text-muted">bis @DayLabel(c.End), @c.End.ToString("HH:mm") Uhr</div>
+            }
+            else
+            {
+                <div style="font-size:1.2rem;font-weight:600;">@(_data.HasMonth ? "Kein Dienst eingetragen" : "Kein Plan für diesen Monat")</div>
+            }
+        </div></div>
+
+        @if (_data.Upcoming.FirstOrDefault() is { } n)
+        {
+            <div class="card mb-3"><div class="card-body">
+                <div class="small text-muted text-uppercase">Danach</div>
+                <div style="font-size:1.2rem;font-weight:600;overflow-wrap:anywhere;">@(n.Person ?? "Niemand eingetragen")</div>
+                <div class="text-muted">ab @DayLabel(n.Start), @n.Start.ToString("HH:mm") Uhr</div>
+            </div></div>
+        }
+
+        <div class="card mb-3"><div class="card-header">Nächste 7 Tage</div>
+            @if (_data.Upcoming.Count == 0) { <div class="card-body text-muted">Keine Dienste im Plan.</div> }
+            else
+            {
+                <div class="list-group list-group-flush">
+                    @foreach (var day in _data.Upcoming.GroupBy(s => s.Start.Date))
+                    {
+                        <div class="list-group-item">
+                            <div class="fw-semibold">@day.Key.ToString("dddd, dd.MM.", De)</div>
+                            @foreach (var s in day)
+                            {
+                                <div class="d-flex" style="gap:12px;">
+                                    <span class="text-muted text-nowrap">@s.Start.ToString("HH:mm")–@s.End.ToString("HH:mm")</span>
+                                    <span class="@(s.Person is null ? "text-danger" : "")" style="overflow-wrap:anywhere;">@(s.Person ?? "Niemand eingetragen")</span>
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+        @if (_data.LoadedAt is DateTime at && !_data.Failed) { <p class="small text-muted">Dienstplan geladen am @at.ToString("dd.MM.yyyy HH:mm") Uhr</p> }
+    }
+</div>
+
+@code {
+    private static readonly System.Globalization.CultureInfo De = new("de-DE");
+    private DutyRosterDto? _data;
+    private bool _loadError;
+    private System.Threading.Timer? _timer;
+
+    protected override async Task OnInitializedAsync() => await Load();
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        // Bleibt die Seite offen (Tablet im ELW), soll der Dienstwechsel von selbst erscheinen.
+        if (firstRender) _timer = new(_ => InvokeAsync(async () => { await Load(); StateHasChanged(); }), null, TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(1));
+    }
+
+    private async Task Load()
+    {
+        try { _data = await Http.GetFromJsonAsync<DutyRosterDto>("client-api/duty-roster"); _loadError = false; }
+        catch { _loadError = true; }
+    }
+
+    private static string DayLabel(DateTime d)
+    {
+        var diff = (d.Date - DateTime.Today).Days;
+        return diff == 0 ? "heute" : diff == 1 ? "morgen" : d.ToString("dddd, dd.MM.", De);
+    }
+
+    public void Dispose() => _timer?.Dispose();
+}

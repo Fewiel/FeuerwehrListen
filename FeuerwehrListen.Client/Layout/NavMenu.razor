@@ -25,6 +25,7 @@
             @if (M.Defects) { <a href="defects" class="@Active("defects")"><i class="bi bi-tools"></i> Mängel</a> }
             @* bi-calendar ist schon fuer "Geplante Listen" belegt - hier bewusst ein anderes Icon. *@
             @if (M.Calendar) { <a href="kalender" class="@Active("kalender")"><i class="bi bi-calendar3"></i> Kalender</a> }
+            @if (M.DutyRoster) { <a href="einsatzfuehrungsdienst" class="@Active("einsatzfuehrungsdienst")"><i class="bi bi-person-badge"></i> EFD</a> }
         }
     </nav>
 
@@ -138,6 +139,7 @@
             @if (M.FireSafety) { <a href="firesafetywatches"><i class="bi bi-shield-check"></i> Brandsicherheitswachen</a> }
             @if (M.Defects) { <a href="defects"><i class="bi bi-tools"></i> Mängelliste</a> }
             @if (M.Calendar) { <a href="kalender"><i class="bi bi-calendar3"></i> Kalender</a> }
+            @if (M.DutyRoster) { <a href="einsatzfuehrungsdienst"><i class="bi bi-person-badge"></i> Einsatzführungsdienst</a> }
         }
 
         @if (_authed)
