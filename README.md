@@ -117,3 +117,4 @@ Die SQLite-Datenbank wird in einem Docker-Volume gespeichert. Ihre Daten bleiben
 * [SSO-Provider (OAuth2) für internen Single-Sign-On](SSO-PROVIDER.md)
 * [Login-Pflicht, Gerätekonten und Benutzerrechte](LOGIN-ZUGRIFF.md)
 * [Einsatzführungsdienst (Dienstplan aus Excel)](EINSATZFUEHRUNGSDIENST.md)
+* [Führungshilfen (eigene Unterlagen für die Einsatzleitung)](FUEHRUNGSHILFEN.md)

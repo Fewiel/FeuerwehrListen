@@ -20,13 +20,15 @@ public sealed class NetworkAccessService
     private readonly InternalAuthSecret _secret;
     private readonly UserAccessService _userAccess;
     private readonly DeviceSessionService _devices;
+    private readonly CommandAidStore _commandAid;
 
-    public NetworkAccessService(SettingsService settings, InternalAuthSecret secret, UserAccessService userAccess, DeviceSessionService devices)
+    public NetworkAccessService(SettingsService settings, InternalAuthSecret secret, UserAccessService userAccess, DeviceSessionService devices, CommandAidStore commandAid)
     {
         _settings = settings;
         _secret = secret;
         _userAccess = userAccess;
         _devices = devices;
+        _commandAid = commandAid;
     }
 
     /// <summary>Angemeldetes Geraetekonto dieses Requests (Cookie fw_device), sonst null.</summary>
@@ -67,11 +69,13 @@ public sealed class NetworkAccessService
     public const string ModuleCalendar = "calendar";
     /// <summary>Einsatzfuehrungsdienst - an, sobald ein Dienstplan hinterlegt ist.</summary>
     public const string ModuleDutyRoster = "dutyroster";
+    /// <summary>Fuehrungshilfen - an, sobald ein Inhaltspaket eingespielt ist.</summary>
+    public const string ModuleCommandAid = "commandaid";
     /// <summary>Fuehrungskreis (Protokoll, Aufgaben) - nie global oder fuer Geraete, nur per Kreis-Stufe.</summary>
     public const string ModuleLeadership = "leadership";
 
     private static readonly string[] AllModules =
-        { ModuleAttendance, ModuleOperations, ModuleFireSafety, ModuleDefects, ModuleCalendar, ModuleDutyRoster };
+        { ModuleAttendance, ModuleOperations, ModuleFireSafety, ModuleDefects, ModuleCalendar, ModuleDutyRoster, ModuleCommandAid };
 
     /// <summary>
     /// Sonderprofil "approve": auf diesem Host ist NUR der Freigabe-Weg offen.
@@ -145,6 +149,7 @@ public sealed class NetworkAccessService
         if (_settings.IsModuleVisible(SettingKeys.VisibilityDefects)) set.Add(ModuleDefects);
         if (_settings.IsModuleVisible(SettingKeys.VisibilityCalendar)) set.Add(ModuleCalendar);
         if (DutyRosterService.IsConfigured(_settings)) set.Add(ModuleDutyRoster);
+        if (_commandAid.HasContent) set.Add(ModuleCommandAid);
         return set;
     }
 
@@ -291,6 +296,7 @@ public sealed class NetworkAccessService
         if (p == "/defects") return ModuleDefects;
         if (p == "/kalender") return ModuleCalendar;
         if (p == "/einsatzfuehrungsdienst") return ModuleDutyRoster;
+        if (p == "/fuehrungshilfen" || p.StartsWith("/fuehrungshilfen/")) return ModuleCommandAid;
         if (p == "/fuehrungskreis" || p.StartsWith("/fuehrungskreis/")) return ModuleLeadership;
         if (p == "/admin/closed-lists" || p == "/admin/archive" || p == "/admin/statistics") return UserAccessService.FullAccess;
         return null;
@@ -324,6 +330,7 @@ public sealed class NetworkAccessService
         if (p.StartsWith("/client-api/firesafetywatch")) return ModuleFireSafety;
         if (p.StartsWith("/client-api/calendar")) return ModuleCalendar;
         if (p.StartsWith("/client-api/duty-roster")) return ModuleDutyRoster;
+        if (p.StartsWith("/client-api/command-aid")) return ModuleCommandAid;
         if (p.StartsWith("/client-api/leadership")) return ModuleLeadership;
         if (p.StartsWith("/client-api/defects") || p.StartsWith("/client-api/vehicles-active")) return ModuleDefects;
 

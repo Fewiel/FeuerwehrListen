@@ -30,7 +30,8 @@ public sealed class UserAccessService
         ModuleFireSafetyLink,
         NetworkAccessService.ModuleCalendar,
         NetworkAccessService.ModuleDefects,
-        NetworkAccessService.ModuleDutyRoster
+        NetworkAccessService.ModuleDutyRoster,
+        NetworkAccessService.ModuleCommandAid
     };
 
     private static readonly TimeSpan CacheTtl = TimeSpan.FromSeconds(60);

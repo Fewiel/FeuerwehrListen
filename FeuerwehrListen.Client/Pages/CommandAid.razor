@@ -1,0 +1,84 @@
+@page "/fuehrungshilfen"
+@page "/fuehrungshilfen/{PageId}"
+@layout MainLayout
+@using System.Net
+@using FeuerwehrListen.Client.Models
+@inject CommandAidService Service
+
+<PageTitle>@(_page?.Title ?? "Führungshilfen")</PageTitle>
+
+<div class="container mt-4 ca" style="max-width:720px;">
+    @if (_error is not null)
+    {
+        <h1 class="mb-3">Führungshilfen</h1>
+        <div class="alert alert-danger">@_error</div>
+        <button class="btn btn-secondary" @onclick="Load"><i class="bi bi-arrow-clockwise me-1"></i>Erneut versuchen</button>
+    }
+    else if (_content is null) { <p><em>Lade…</em></p> }
+    else if (PageId is null)
+    {
+        <h1 class="mb-3">@_content.Title</h1>
+        <CommandAidMenu Pages="Pages(_content.Start)" />
+        @if (_content.Status is not null) { <p class="small text-muted">@_content.Status</p> }
+    }
+    else if (_page is null)
+    {
+        <div class="alert alert-warning">Diese Seite gibt es nicht (mehr).</div>
+        <a class="btn btn-primary" href="/fuehrungshilfen">Zu den Führungshilfen</a>
+    }
+    else
+    {
+        <a href="@BackHref" class="ca-back"><i class="bi bi-chevron-left me-1"></i>@BackTitle</a>
+        <h1 class="mb-3">@_page.Title</h1>
+        @if (_page.IsMenu) { <CommandAidMenu Pages="Pages(_page.Entries)" /> }
+        else if (_page.IsDocument) { <CommandAidDocument Page="_page" @key="_page.Id" /> }
+        else
+        {
+            @foreach (var block in _page.Blocks) { <CommandAidBlockView Block="block" Content="_content" @key="block" /> }
+        }
+        @if (_page.Source is not null) { <p class="small text-muted mt-3">@_page.Source</p> }
+    }
+</div>
+
+<style>
+    .ca-back { display: inline-flex; align-items: center; min-height: 44px; text-decoration: none; font-weight: 600; }
+    .ca-row { display: flex; align-items: center; gap: 12px; padding: 14px 16px; color: inherit; text-decoration: none; min-height: 56px; }
+    .ca-row > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+    .ca-row > i { color: #C8102E; font-size: 1.2rem; }
+    .ca-text { white-space: pre-line; overflow-wrap: anywhere; }
+    .ca h2 { font-size: 1.2rem; margin: 20px 0 8px; }
+</style>
+
+@code {
+    [Parameter] public string? PageId { get; set; }
+
+    private CommandAidContent? _content;
+    private CommandAidPage? _page;
+    private string? _error;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_content is null) await Load();
+        else Show();
+    }
+
+    private async Task Load()
+    {
+        try { _content = await Service.GetAsync(); _error = null; Show(); }
+        catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.NotFound) { _error = "Es sind keine Inhalte hinterlegt."; }
+        catch { _error = "Die Führungshilfen konnten nicht geladen werden."; }
+    }
+
+    private void Show()
+    {
+        _page = _content!.Page(PageId);
+        Service.Visit(_page?.Id);
+    }
+
+    private IEnumerable<CommandAidPage> Pages(IEnumerable<string> ids) => ids.Select(id => _content!.Page(id)).OfType<CommandAidPage>();
+
+    // Zurueck fuehrt dahin, woher man kam; beim Direktaufruf in das Menue, in dem die Seite steht.
+    private CommandAidPage? BackPage => Service.Previous is { } id ? _content!.Page(id) : _content!.Pages.FirstOrDefault(p => p.Entries.Contains(_page!.Id));
+    private string BackHref => BackPage is { } p ? $"/fuehrungshilfen/{p.Id}" : "/fuehrungshilfen";
+    private string BackTitle => BackPage?.Title ?? _content!.Title;
+}

@@ -1,0 +1,80 @@
+@using FeuerwehrListen.Client.Models
+
+@* Zeichnet einen Baustein einer Seite (Arten: CommandAidBlock.Types). *@
+@switch (Block.Type)
+{
+    case CommandAidBlock.Heading:
+        <h2>@Block.Text</h2>
+        break;
+    case CommandAidBlock.Paragraph:
+        <p class="ca-text">@Block.Text</p>
+        break;
+    case CommandAidBlock.Bullets:
+        <ul>@foreach (var item in Block.Items) { <li class="mb-1">@item</li> }</ul>
+        break;
+    case CommandAidBlock.Facts:
+        <div class="card mb-3"><div class="list-group list-group-flush">
+            @foreach (var row in Block.Rows)
+            {
+                <div class="list-group-item"><div class="small text-muted">@row.Label</div><div class="ca-text">@row.Text</div></div>
+            }
+        </div></div>
+        break;
+    case CommandAidBlock.Letters:
+        <div class="card mb-3"><div class="list-group list-group-flush">
+            @foreach (var row in Block.Rows)
+            {
+                <div class="list-group-item d-flex" style="gap:14px;">
+                    <div aria-hidden="true" style="width:34px;font-size:1.9rem;line-height:1.2;font-weight:700;color:#C8102E;">@row.Label[..1]</div>
+                    <div style="flex:1;min-width:0;"><div class="fw-semibold">@row.Label</div><div class="ca-text">@row.Text</div></div>
+                </div>
+            }
+        </div></div>
+        break;
+    case CommandAidBlock.Picture:
+        <CommandAidPicture File="@(Block.File!)" Text="@(Block.Text!)" />
+        break;
+    case CommandAidBlock.Phones:
+        <div class="card mb-3"><div class="list-group list-group-flush">
+            @foreach (var row in Block.Rows)
+            {
+                <a class="list-group-item list-group-item-action ca-row" href="tel:@Dial(row.Text!)">
+                    <div><div class="fw-semibold">@row.Label</div><div>@row.Text</div></div>
+                    <i class="bi bi-telephone-fill"></i>
+                </a>
+            }
+        </div></div>
+        break;
+    case CommandAidBlock.Websites:
+        <div class="card mb-3"><div class="list-group list-group-flush">
+            @foreach (var row in Block.Rows)
+            {
+                <a class="list-group-item list-group-item-action ca-row" href="@row.Url" target="_blank" rel="noopener noreferrer">
+                    <div><div class="fw-semibold">@row.Label</div><div class="small text-muted">@row.Text</div></div>
+                    <i class="bi bi-box-arrow-up-right"></i>
+                </a>
+            }
+        </div></div>
+        break;
+    case CommandAidBlock.KeywordList:
+        <div class="card mb-3"><div class="list-group list-group-flush">
+            @foreach (var k in Block.Keywords) { <div class="list-group-item"><CommandAidKeywordRow Keyword="k" /></div> }
+        </div></div>
+        break;
+    case CommandAidBlock.KeywordSearch:
+        <CommandAidKeywordSearch Keywords="Content.AllKeywords()" />
+        break;
+    case CommandAidBlock.Link:
+        @if (Content.Page(Block.Page) is { } target)
+        {
+            <a class="btn btn-primary w-100 mb-3" style="min-height:52px;display:flex;align-items:center;justify-content:center;" href="/fuehrungshilfen/@target.Id">@target.Title</a>
+        }
+        break;
+}
+
+@code {
+    [Parameter, EditorRequired] public CommandAidBlock Block { get; set; } = default!;
+    [Parameter, EditorRequired] public CommandAidContent Content { get; set; } = default!;
+
+    private static string Dial(string number) => new(number.Where(c => char.IsAsciiDigit(c) || c == '+').ToArray());
+}

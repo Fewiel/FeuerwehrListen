@@ -1,0 +1,53 @@
+{
+  "format": 1,
+  "title": "Führungshilfen",
+  "status": "Beispielinhalte – bitte durch eigene, freigegebene Unterlagen ersetzen.",
+  "start": ["alarm", "nachschlagen"],
+  "pages": [
+    { "id": "alarm", "title": "Alarm und Kräfte", "entries": ["stichworte", "nachalarmierung", "telefon"] },
+    {
+      "id": "stichworte", "title": "Alarmstichworte (AAO)", "source": "Beispiel, keine echte Alarm- und Ausrückeordnung",
+      "blocks": [
+        {
+          "type": "keywords",
+          "keywords": [
+            { "name": "BEISPIEL1", "group": "Gruppe A", "forces": ["1 Gruppe"] },
+            { "name": "BEISPIEL2", "group": "Gruppe A", "forces": ["1 Zug", "RTW"], "others": "Ordnungsamt" },
+            { "name": "BEISPIEL3", "group": "Gesamt", "forces": ["2 Züge", "RTW", "ELW"], "others": "Ordnungsamt, THW" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "nachalarmierung", "title": "Nachalarmierung",
+      "blocks": [
+        { "type": "paragraph", "text": "Stichwort eingeben. Darunter steht, was beim nächsthöheren Stichwort der hinterlegten Tabelle zusätzlich dazukommt." },
+        { "type": "keywordSearch" }
+      ]
+    },
+    {
+      "id": "telefon", "title": "Telefonnummern",
+      "blocks": [{ "type": "phones", "rows": [{ "label": "Feuerwehr und Rettungsdienst", "text": "112" }, { "label": "Polizei", "text": "110" }] }]
+    },
+    { "id": "nachschlagen", "title": "Nachschlagen", "entries": ["merkregel", "websites"] },
+    {
+      "id": "merkregel", "title": "Beispiel für eine Merkregel",
+      "blocks": [
+        { "type": "paragraph", "text": "So sieht eine Merkregel aus. Den Text legt ihr selbst fest." },
+        { "type": "letters", "rows": [{ "label": "Erstes Wort", "text": "Erläuterung dazu" }, { "label": "Zweites Wort", "text": "Erläuterung dazu" }] }
+      ]
+    },
+    {
+      "id": "websites", "title": "Nützliche Websites",
+      "blocks": [
+        {
+          "type": "websites",
+          "rows": [
+            { "label": "Einsatzleiterwiki", "text": "Elektronisches Einsatzleiterhandbuch", "url": "https://einsatzleiterwiki.de/doku.php?id=start" },
+            { "label": "Warnlage des DWD", "text": "Amtliche Wetterwarnungen", "url": "https://www.dwd.de/DE/wetter/warnungen/warnWetter_node.html" }
+          ]
+        }
+      ]
+    }
+  ]
+}

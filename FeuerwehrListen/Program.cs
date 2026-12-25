@@ -304,6 +304,7 @@ builder.Services.AddScoped<NextcloudService>();
 builder.Services.AddSingleton<SidebarService>();
 builder.Services.AddSingleton<SettingsService>();
 builder.Services.AddSingleton<DutyRosterService>();
+builder.Services.AddSingleton<CommandAidStore>();
 builder.Services.AddScoped<TagRenderService>();
 // AppContextService wird von Client-Komponenten (NavMenu, Home, …) injiziert. Beim
 // Server-Rendering (iOS-12-/Server-Modus + Prerender) rendert der SERVER diese Komponenten,
@@ -311,6 +312,7 @@ builder.Services.AddScoped<TagRenderService>();
 // Render "no registered service of type AppContextService" -> Circuit stirbt -> weisse Seite.
 // Nutzt den server-seitigen scoped HttpClient (SelfCookieHandler).
 builder.Services.AddScoped<FeuerwehrListen.Client.Services.AppContextService>();
+builder.Services.AddScoped<FeuerwehrListen.Client.Services.CommandAidService>();
 builder.Services.AddHostedService<ScheduledListBackgroundService>();
 
 var app = builder.Build();
@@ -847,6 +849,7 @@ app.MapGet("/client-api/app-context", (HttpContext http, SettingsService setting
             defects = allowed.Contains(NetworkAccessService.ModuleDefects),
             calendar = allowed.Contains(NetworkAccessService.ModuleCalendar),
             dutyRoster = allowed.Contains(NetworkAccessService.ModuleDutyRoster),
+            commandAid = allowed.Contains(NetworkAccessService.ModuleCommandAid),
             fireSafetyLink = allowed.Contains(UserAccessService.ModuleFireSafetyLink),
             leadership = allowed.Contains(NetworkAccessService.ModuleLeadership),
             // Listen & Daten (abgeschlossene Listen, Archiv) - nur mit Vollzugang.
@@ -1087,6 +1090,7 @@ app.MapGet("/client-api/auth/me", (HttpContext ctx) =>
 app.MapMemberArea();
 app.MapLeadership();
 app.MapDutyRoster();
+app.MapCommandAid();
 
 // ================== SSO-Provider (OAuth2 Authorization Code Flow) ========================
 // FeuerwehrListen als Identity-Provider fuer interne Systeme (z.B. alarmmonitor). Bewusst unter

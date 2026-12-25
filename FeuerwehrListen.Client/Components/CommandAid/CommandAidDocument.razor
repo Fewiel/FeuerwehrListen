@@ -1,0 +1,15 @@
+@using FeuerwehrListen.Client.Models
+
+@if (Page.Info is not null) { <p class="text-muted">@Page.Info</p> }
+@for (var i = 0; i < Page.Images.Count; i++)
+{
+    <CommandAidPicture File="@Page.Images[i]" Text="@($"{Page.Title}, Seite {i + 1}")" />
+}
+@if (Page.File is not null)
+{
+    <a class="btn btn-outline-primary mb-3" style="min-height:44px;" href="@CommandAidService.FileUrl(Page.File)" target="_blank" rel="noopener"><i class="bi bi-file-earmark-pdf me-1"></i>PDF öffnen</a>
+}
+
+@code {
+    [Parameter, EditorRequired] public CommandAidPage Page { get; set; } = default!;
+}

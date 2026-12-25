@@ -1,0 +1,10 @@
+@using FeuerwehrListen.Client.Models
+
+<div class="fw-bold" style="color:#C8102E;">@Keyword.Name</div>
+@if (Keyword.Group is not null) { <div>Alarmgruppe: @Keyword.Group</div> }
+@if (Keyword.Forces.Count > 0) { <div class="fw-semibold">@string.Join(", ", Keyword.Forces)</div> }
+@if (Keyword.Others is not null) { <div>Weitere Kräfte: @Keyword.Others</div> }
+
+@code {
+    [Parameter, EditorRequired] public CommandAidKeyword Keyword { get; set; } = default!;
+}

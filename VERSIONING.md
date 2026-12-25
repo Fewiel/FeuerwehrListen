@@ -67,3 +67,5 @@ Beim Erhöhen von MAJOR/MINOR wird der rechte Teil auf 0 gesetzt.
   Auto-Update mit Fast-Forward-Prüfung und DB-Sicherung
 * **3.15.0** – Einsatzführungsdienst: im Mitgliederbereich sehen, wer gerade Dienst hat und wer danach
   übernimmt (Dienstplan aus einer Excel-Datei auf OneDrive, eigener Bereich je Mitglied/Benutzer/Gerät)
+* **3.16.0** – Führungshilfen: eigene Unterlagen für die Einsatzleitung im Mitgliederbereich (Alarmstichworte,
+  Nachalarmierung, Telefonnummern, Merkregeln, Merkblätter), als Paket in den Einstellungen einzuspielen
