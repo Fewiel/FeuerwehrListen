@@ -1,3 +1,4 @@
+@using FeuerwehrListen.Client.Models
 @inherits NotesComponent
 
 @if (Notes.Loaded)
@@ -25,10 +26,17 @@
             <StartTimeInput Label="Startzeit ändern" Latest="times.End ?? Notes.Now" Current="start" OnPicked="times.SetStartAsync" />
             <ResetButton Label="Uhr zurücksetzen" Question="Start und Ende löschen?" OnConfirmed="times.ClearAsync" />
         }
+        @if (Choice is not null)
+        {
+            <div class="fw-semibold mt-3 mb-2">@Choice.Text</div>
+            <NumberChoice Id="@Choice.Id" Label="@Choice.Text" Max="Choice.Max" />
+        }
     </section>
 }
 
 @code {
     [Parameter, EditorRequired] public string? Id { get; set; }
     [Parameter, EditorRequired] public string? Title { get; set; }
+    /// <summary>Zahl, die zur Uhr gehoert, z. B. der Kraefteansatz.</summary>
+    [Parameter] public CommandAidNumber? Choice { get; set; }
 }

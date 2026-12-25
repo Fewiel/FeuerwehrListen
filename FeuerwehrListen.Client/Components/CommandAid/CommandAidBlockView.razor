@@ -78,7 +78,7 @@
         <ChecklistBlock List="@Block.List" Content="Content" />
         break;
     case CommandAidBlock.Timer:
-        <TimerBlock Id="@Block.Id" Title="@Block.Text" />
+        <TimerBlock Id="@Block.Id" Title="@Block.Text" Choice="Block.Choice" />
         break;
     case CommandAidBlock.Deadline:
         <DeadlineBlock Block="Block" />

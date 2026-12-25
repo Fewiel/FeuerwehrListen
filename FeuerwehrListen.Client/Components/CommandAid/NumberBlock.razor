@@ -5,18 +5,10 @@
 {
     <section class="ca-panel">
         <h2 class="mt-0">@Block.Text</h2>
-        <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;">
-            @foreach (var number in Enumerable.Range(1, Block.Max).Select(n => n.ToString()))
-            {
-                var chosen = Notes[Key] == number;
-                <button class="btn @(chosen ? "btn-primary" : "btn-outline-primary")" style="min-height:52px;font-size:1.2rem;font-weight:700;" aria-pressed="@(chosen ? "true" : "false")"
-                        @onclick="() => Notes.SetAsync(Key, chosen ? string.Empty : number)">@number</button>
-            }
-        </div>
+        <NumberChoice Id="@(Block.Id!)" Label="@(Block.Text!)" Max="Block.Max" />
     </section>
 }
 
 @code {
     [Parameter, EditorRequired] public CommandAidBlock Block { get; set; } = default!;
-    private string Key => $"zahl/{Block.Id}";
 }

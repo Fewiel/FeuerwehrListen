@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace FeuerwehrListen.Client.Models;
 
 /// <summary>
@@ -95,8 +97,19 @@ public sealed class CommandAidBlock
     public string? Id { get; set; }
     public int Max { get; set; }
     public int Minutes { get; set; }
+    /// <summary>Nur bei Type = "timer": Auswahl einer Zahl in der Uhr, z. B. der Kraefteansatz in Gruppen.</summary>
+    [JsonPropertyName("number")]
+    public CommandAidNumber? Choice { get; set; }
     /// <summary>Nur bei Type = "checklist".</summary>
     public CommandAidChecklist? List { get; set; }
+}
+
+public sealed class CommandAidNumber
+{
+    /// <summary>Speicherschluessel wie bei Type = "number".</summary>
+    public string Id { get; set; } = "";
+    public string Text { get; set; } = "";
+    public int Max { get; set; }
 }
 
 public sealed class CommandAidChecklist

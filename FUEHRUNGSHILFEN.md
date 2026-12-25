@@ -59,9 +59,9 @@ Umlaute und Leerzeichen). Höchstens 60 MB, entpackt 120 MB. Enthält das Paket 
 | `keywordSearch` | – | Nachalarmierung |
 | `link` | `page` | Schaltfläche zu einer Seite |
 | `checklist` | `list` (siehe unten) | Checkliste |
-| `timer` | `id`, `text` | Uhr mit Start und Ende, z. B. Menschenrettung |
+| `timer` | `id`, `text` | Uhr mit Start und Ende, z. B. Menschenrettung; freiwillig `number` (`id`, `text`, `max`): Zahl in der Uhr, z. B. Kräfteansatz in Gruppen |
 | `deadline` | `id`, `text`, `minutes`, `items` (Hinweise) | Frist mit Restzeit, z. B. eine Meldefrist |
-| `number` | `id`, `text`, `max` | Auswahl einer Zahl, z. B. Kräfteansatz in Gruppen |
+| `number` | `id`, `text`, `max` | Auswahl einer Zahl als eigener Kasten |
 
 ### Checklisten
 

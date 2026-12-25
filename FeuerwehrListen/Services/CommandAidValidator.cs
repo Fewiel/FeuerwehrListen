@@ -139,6 +139,7 @@ public static class CommandAidValidator
                 break;
             case CommandAidBlock.Timer:
                 Required(Id.IsMatch(block.Id ?? "") && !string.IsNullOrWhiteSpace(block.Text), "id/text");
+                if (block.Choice is { } n) Required(Id.IsMatch(n.Id) && !string.IsNullOrWhiteSpace(n.Text) && n.Max is > 0 and <= 20, "number: id/text/max");
                 break;
             case CommandAidBlock.Deadline:
                 Required(Id.IsMatch(block.Id ?? "") && !string.IsNullOrWhiteSpace(block.Text) && block.Minutes is > 0 and <= 720, "id/text/minutes");

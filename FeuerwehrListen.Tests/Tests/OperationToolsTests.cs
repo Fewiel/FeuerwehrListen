@@ -107,6 +107,22 @@ public class OperationToolsTests
         Assert.That(Report().Sections[1].Lines[1].Items[0], Does.StartWith("von "));
     }
 
+    [Test]
+    public async Task Kraefteansatz_steht_im_Bericht_bei_der_Uhr()
+    {
+        var page = new CommandAidPage
+        {
+            Id = "rettung", Title = "Menschenrettung",
+            Blocks = { new() { Type = CommandAidBlock.Timer, Id = "rettung", Text = "Menschenrettung", Choice = new() { Id = "kraefte", Text = "Kräfteansatz", Max = 4 } } }
+        };
+        var content = new CommandAidContent { Pages = { page } };
+        await _notes.SetAsync("zahl/kraefte", "3");
+        ReportLine Line() => new SituationReport(content, page, _notes).Sections.Single().Lines.Single(l => l.Label == "Kräfteansatz");
+        Assert.That(Line().Items.Single(), Does.StartWith("3"));
+        await new OperationTimes(_notes, "rettung").SetStartAsync(_notes.Now);
+        Assert.That(Line().Items.Single(), Does.StartWith("3"));
+    }
+
     private sealed class NoBrowser : IJSRuntime
     {
         public ValueTask<T> InvokeAsync<T>(string identifier, object?[]? args) => new(default(T)!);

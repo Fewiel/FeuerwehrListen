@@ -19,8 +19,8 @@
             ]
           }
         },
-        { "type": "timer", "id": "rettung", "text": "Menschenrettung" },
-        { "type": "number", "id": "kraefte", "text": "Kräfteansatz in Gruppen", "max": 4 },
+        { "type": "timer", "id": "rettung", "text": "Menschenrettung",
+          "number": { "id": "kraefte", "text": "Kräfteansatz in Gruppen", "max": 4 } },
         { "type": "link", "page": "gebaeude" },
         { "type": "link", "page": "patienten" },
         { "type": "link", "page": "planung" },

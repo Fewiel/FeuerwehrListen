@@ -1,0 +1,17 @@
+@inherits NotesComponent
+
+<div role="group" aria-label="@Label" style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;">
+    @foreach (var number in Enumerable.Range(1, Max).Select(n => n.ToString()))
+    {
+        var chosen = Notes[Key] == number;
+        <button class="btn @(chosen ? "btn-primary" : "btn-outline-primary")" style="min-height:52px;font-size:1.2rem;font-weight:700;" aria-pressed="@(chosen ? "true" : "false")"
+                @onclick="() => Notes.SetAsync(Key, chosen ? string.Empty : number)">@number</button>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Id { get; set; } = "";
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter] public int Max { get; set; }
+    private string Key => $"zahl/{Id}";
+}

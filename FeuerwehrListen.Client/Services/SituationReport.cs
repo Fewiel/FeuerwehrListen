@@ -69,8 +69,7 @@ public sealed class SituationReport
                 yield return Timer(block);
                 break;
             case CommandAidBlock.Number:
-                var key = $"zahl/{block.Id}";
-                yield return new(block.Text!, One(new ReportLine(null, _notes[key].Length == 0 ? OpenText : _notes[key] + Stamp(key))));
+                yield return new(block.Text!, One(new ReportLine(null, Number(block.Id!))));
                 break;
             case CommandAidBlock.Link when _content.Page(block.Page) is { Tool: not null and not CommandAidPage.ToolReport } tool:
                 foreach (var s in ForPage(tool)) yield return s;
@@ -154,16 +153,19 @@ public sealed class SituationReport
     private ReportSection Timer(CommandAidBlock block)
     {
         var times = new OperationTimes(_notes, block.Id!);
-        if (times.Start is not { } start) return new(block.Text!, One(new ReportLine(null, OpenText)));
+        var number = block.Choice is { } c ? new List<ReportLine> { new(c.Text, Number(c.Id)) } : new();
+        if (times.Start is not { } start) return new(block.Text!, One(new ReportLine(number.Count > 0 ? "Uhr" : null, OpenText)).Concat(number).ToList());
         var length = (times.End ?? _now) - start;
         var minutes = (int)Math.Max(0, length.TotalMinutes);
-        return new(block.Text!, new()
+        return new(block.Text!, new List<ReportLine>
         {
             new("Gestartet", $"um {Clock(start)} Uhr{AddedLater(start, times.StartKey)}"),
             new("Beendet", times.End is { } end ? $"um {Clock(end)} Uhr" : OpenText),
             new(times.End == null ? "Dauer bisher" : "Dauer", minutes < 60 ? $"{minutes} Min." : $"{minutes / 60} Std. {minutes % 60} Min.")
-        });
+        }.Concat(number).ToList());
     }
+
+    private string Number(string id) => _notes[$"zahl/{id}"].Length == 0 ? OpenText : _notes[$"zahl/{id}"] + Stamp($"zahl/{id}");
 
     // ------------------------------------------------------------ Werkzeuge
 

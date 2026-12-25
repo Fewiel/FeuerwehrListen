@@ -75,3 +75,4 @@ Beim Erhöhen von MAJOR/MINOR wird der rechte Teil auf 0 gesetzt.
   und Lageübersicht über alle Eingaben, druckbar bzw. als PDF
 * **3.19.0** – Führungshilfen: eigene Karte ohne Kartendienst mit Orten, möglichen Bereitstellungs- und
   Betreuungsräumen, Windvorhersage des DWD und grober Abschätzung der Gefahrstoffausbreitung, druckbar
+* **3.19.1** – Führungshilfen: Kräfteansatz in Gruppen direkt in der Uhr der Menschenrettung
