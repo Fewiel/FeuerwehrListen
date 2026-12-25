@@ -66,7 +66,7 @@ public static class CommandAidValidator
             if (page.Tool != null && !CommandAidPage.Tools.Contains(page.Tool))
                 errors.Add($"{where}: Das Werkzeug „{page.Tool}“ gibt es nicht. Erlaubt: {string.Join(", ", CommandAidPage.Tools)}.");
             if (page.Tool == CommandAidPage.ToolReport) Target(where, page.Topic);
-            if (page.Tool is CommandAidPage.ToolMap or CommandAidPage.ToolSketch && content.Map == null) errors.Add($"{where}: Für die Karte fehlt der Abschnitt „map“.");
+            if (page.Tool == CommandAidPage.ToolMap && content.Map == null) errors.Add($"{where}: Für die Karte fehlt der Abschnitt „map“.");
             if (page.Tool == CommandAidPage.ToolSupply && content.Supply == null) errors.Add($"{where}: Für den Rechner fehlt der Abschnitt „supply“.");
             foreach (var block in page.Blocks) CheckBlock(where, block, errors, lists, Target, File);
         }

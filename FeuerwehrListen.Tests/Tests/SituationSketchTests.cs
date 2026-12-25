@@ -1,6 +1,5 @@
 using FeuerwehrListen.Client.Models;
 using FeuerwehrListen.Client.Services;
-using FeuerwehrListen.Services;
 using Microsoft.JSInterop;
 using NUnit.Framework;
 
@@ -107,13 +106,6 @@ public class SituationSketchTests
     [Test]
     public void Datum_Uhrzeitgruppe() =>
         Assert.That(SituationSketches.DateGroup(new DateTimeOffset(2026, 3, 5, 7, 9, 0, TimeSpan.Zero)), Is.EqualTo("050709mär26"));
-
-    [Test]
-    public void Lagedarstellung_braucht_eine_Karte()
-    {
-        var content = new CommandAidContent { Format = 1, Title = "T", Start = { "lage" }, Pages = { new() { Id = "lage", Title = "Lage", Tool = CommandAidPage.ToolSketch } } };
-        Assert.That(CommandAidValidator.Check(content, new HashSet<string>()).Single(), Does.Contain("„map“"));
-    }
 
     private static SketchShape Shape(string kind, params (double X, double Y)[] points) => new()
     {

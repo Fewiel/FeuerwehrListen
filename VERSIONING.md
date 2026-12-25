@@ -82,3 +82,4 @@ Beim Erhöhen von MAJOR/MINOR wird der rechte Teil auf 0 gesetzt.
 * **3.21.0** – Führungshilfen: Karten des Graslandfeuerindex vom Deutschen Wetterdienst
 * **3.22.0** – Führungshilfen: Lagedarstellung nach dem Vorbild von LAGEskizze: taktische Zeichen und Zeichnungen auf
   der Karte, mehrere Lagen, Export/Import und Druck
+* **3.22.1** – Führungshilfen: Lagedarstellung als Reiter der Karte statt als eigene Seite

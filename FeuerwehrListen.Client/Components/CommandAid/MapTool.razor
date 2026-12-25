@@ -3,18 +3,21 @@
 @inject CommandAidService Service
 @inject IJSRuntime JS
 
-@if (Notes.Loaded)
+<div class="btn-group w-100 mb-2 ca-noprint" role="group" aria-label="Ansicht">
+    @foreach (var (view, title) in Views)
+    {
+        <button class="btn @(_view == view ? "btn-primary" : "btn-outline-primary") px-1" style="min-height:44px;" aria-pressed="@(_view == view ? "true" : "false")" @onclick="() => Show(view)">@title</button>
+    }
+</div>
+@if (_view == View.Sketch) { <SketchTool Map="Map" /> }
+else if (Notes.Loaded)
 {
     var input = new SpreadInput(Notes, Hour);
-    var plume = _spread ? input.Plume : null;
+    var plume = IsSpread ? input.Plume : null;
     var staging = _selected is null ? new() : MapGeometry.Nearby(Map, _selected, Map.Staging, Radius);
     var care = _selected is null ? new() : MapGeometry.Nearby(Map, _selected, Map.Care, Radius);
     var hit = plume is null ? new() : Map.Places.Select(p => (Place: p, At: At(p))).Where(p => plume.Covers(p.At)).OrderBy(p => plume.Source.DistanceTo(p.At)).ToList();
 
-    <div class="btn-group w-100 mb-2 ca-noprint" role="group" aria-label="Ansicht">
-        <button class="btn @(_spread ? "btn-outline-primary" : "btn-primary")" style="min-height:44px;" aria-pressed="@(_spread ? "false" : "true")" @onclick="() => _spread = false">Orte</button>
-        <button class="btn @(_spread ? "btn-primary" : "btn-outline-primary")" style="min-height:44px;" aria-pressed="@(_spread ? "true" : "false")" @onclick="() => { _spread = true; _selected = null; }">Gefahrstoffausbreitung</button>
-    </div>
     @if (Map.Kinds.Count > 0)
     {
         <div class="ca-kinds ca-noprint">
@@ -44,7 +47,7 @@
 
     <button class="btn btn-outline-primary mt-2 ca-noprint" style="min-height:44px;" @onclick='() => JS.InvokeVoidAsync("print")'><i class="bi bi-printer me-1"></i>Karte und Angaben drucken</button>
 
-    @if (_spread) { <MapSpreadForm Input="input" HasForecast="Hour is not null" Hit="hit" /> }
+    @if (IsSpread) { <MapSpreadForm Input="input" HasForecast="Hour is not null" Hit="hit" /> }
     else if (_selected is null) { <p class="mt-2 ca-noprint">Tippe auf einen Ort, um mögliche Bereitstellungs- und Betreuungsräume zu sehen.</p> }
     else { <MapPlaceDetails Place="_selected" Radius="Radius" OnRadius="SetRadius" Staging="staging" Care="care" OnClose="() => _selected = null" /> }
     <p class="small text-muted mt-3">Stand: @Notes.Now.ToString("dd.MM.yyyy, HH:mm") Uhr.@(Map.WeatherStation is null ? "" : " Winddaten: Deutscher Wetterdienst.")</p>
@@ -66,15 +69,19 @@
 
     [Parameter, EditorRequired] public CommandAidMap Map { get; set; } = default!;
 
+    private enum View { Places, Spread, Sketch }
+    private static readonly (View View, string Title)[] Views = { (View.Places, "Orte"), (View.Spread, "Gefahrstoff"), (View.Sketch, "Lagedarstellung") };
+
     private readonly HashSet<string> _hidden = new();
     private readonly CancellationTokenSource _stop = new();
     private MapCanvas? _canvas;
     private CommandAidPlace? _selected;
-    private bool _spread;
+    private View _view;
     private List<WindHour>? _wind;
 
     /// <summary>Vorhersage fuer jetzt; null, wenn keine Stunde nah genug liegt.</summary>
     private WindHour? Hour => _wind?.Where(h => (h.Time - Notes.Now).Duration() <= TimeSpan.FromHours(1)).MinBy(h => (h.Time - Notes.Now).Duration());
+    private bool IsSpread => _view == View.Spread;
     private int Radius => int.TryParse(Notes[RadiusKey], out var r) ? r : 500;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -95,6 +102,12 @@
         catch (OperationCanceledException) { }
     }
 
+    private void Show(View view)
+    {
+        _view = view;
+        if (view != View.Places) _selected = null;
+    }
+
     private MapPoint At(CommandAidPlace place) => MapGeometry.At(Map, place);
 
     private MapCanvas.Marker Mark(CommandAidPlace place)
@@ -109,11 +122,11 @@
     private MapCanvas.Overlay Draw(SpreadInput input, SpreadPlume? plume, List<NearbyArea> staging, List<NearbyArea> care, IEnumerable<MapPoint> hit) => new(
         Shown.Where(p => p != _selected).Select(Mark), _selected is null ? null : Mark(_selected), Radius,
         staging.Select(a => new MapCanvas.Numbered(a.At.X, a.At.Y, a.Number)), care.Select(a => new MapCanvas.Numbered(a.At.X, a.At.Y, a.Number)),
-        plume?.Outline(), _spread ? input.Source : null, input.DrawnDanger, hit);
+        plume?.Outline(), IsSpread ? input.Source : null, input.DrawnDanger, hit);
 
     private async Task Tap((MapPoint At, double MetersPerPixel) tap)
     {
-        if (_spread) { await new SpreadInput(Notes, Hour).SetSourceAsync(tap.At); return; }
+        if (IsSpread) { await new SpreadInput(Notes, Hour).SetSourceAsync(tap.At); return; }
         var place = Shown.MinBy(p => At(p).DistanceTo(tap.At));
         if (place is null || At(place).DistanceTo(tap.At) > Reach * tap.MetersPerPixel) return;
         _selected = place;

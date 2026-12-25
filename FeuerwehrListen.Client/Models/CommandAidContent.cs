@@ -55,9 +55,7 @@ public sealed class CommandAidPage
     public const string ToolReport = "report";
     public const string ToolMap = "map";
     public const string ToolSupply = "supply";
-    /// <summary>Lagedarstellung mit taktischen Zeichen auf der Karte.</summary>
-    public const string ToolSketch = "sketch";
-    public static readonly string[] Tools = { ToolPersons, ToolBuilding, ToolPlanning, ToolReport, ToolMap, ToolSupply, ToolSketch };
+    public static readonly string[] Tools = { ToolPersons, ToolBuilding, ToolPlanning, ToolReport, ToolMap, ToolSupply };
 
     public bool IsMenu => Entries.Count > 0;
     public bool IsDocument => File != null || Images.Count > 0;

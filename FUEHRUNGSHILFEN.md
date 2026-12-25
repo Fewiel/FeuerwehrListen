@@ -92,8 +92,7 @@ Punkts sind die Haken gespeichert.
 | `planning` | Einsatzplanung: Tabelle Priorität, Gefahr / Problem, Taktik, Umsetzung, Nachforderung |
 | `report` | Lageübersicht zur Seite in `topic`, z. B. `{ "id": "lage_brand", "title": "Lageübersicht", "tool": "report", "topic": "brand" }` |
 | `supply` | Versorgungsrechner: Getränke, Verpflegung, Ablösung und Fläche aus Einsatzdauer, Kräften und Fahrzeugen, siehe unten |
-| `map` | Karte mit Orten, Räumen und Gefahrstoffausbreitung, siehe unten |
-| `sketch` | Lagedarstellung mit taktischen Zeichen auf der Karte, siehe unten |
+| `map` | Karte mit Orten, Räumen, Gefahrstoffausbreitung und Lagedarstellung, siehe unten |
 
 Jedes Werkzeug gibt es einmal: Alle Seiten, die darauf verweisen, zeigen dieselben Eingaben.
 
@@ -149,11 +148,11 @@ Quellenangabe in `source` ist deshalb Pflicht und steht immer in der Karte. Over
 Quellen ([Übersicht](https://docs.overturemaps.org/attribution/)), die dazugehören. Daten des Deutschen
 Wetterdienstes sind frei nutzbar, solange die Quelle genannt wird. Im Quellcode liegen keine Kartendaten.
 
-### Lagedarstellung (`sketch`)
+### Lagedarstellung
 
-Taktische Zeichen und Zeichnungen (Linie, Fläche, Kreis) auf der Karte aus dem Abschnitt `map`, nach dem Vorbild von
+Reiter der Karte: taktische Zeichen und Zeichnungen (Linie, Fläche, Kreis), nach dem Vorbild von
 [LAGEskizze](https://github.com/eftas/LAGEskizze). Zeichen lassen sich setzen, ziehen, oben und unten beschriften und
-kommentieren. Die Seite braucht nur `"tool": "sketch"`.
+kommentieren. Zusätzliche Angaben im Inhaltspaket braucht sie nicht.
 
 * Mehrere Lagen bleiben **im Browser des Geräts** (localStorage, Schlüssel `fw-lagen`). „Neuer Einsatz“ löscht sie
   nicht; das geht je Lage auf der Seite selbst.
