@@ -1,0 +1,15 @@
+@inherits NotesComponent
+
+@if (Notes.Loaded)
+{
+    <div class="mb-3">
+        <label class="form-label" for="ca-stamp">Datum - Uhrzeit - Gruppe</label>
+        <input id="ca-stamp" class="form-control" value="@Notes[PersonCount.StampKey]" @onchange="e => Notes.SetAsync(PersonCount.StampKey, e.Value?.ToString() ?? string.Empty)" />
+    </div>
+    <PersonsTable />
+    <p class="small text-muted mt-2">Jede Zeile und jede Spalte wird zusammengezählt. Wer transportiert wurde und dabei verletzt ist, steht in beiden Spalten und zählt in „gesamt“ doppelt.</p>
+    <h2>Sichtungskategorien</h2>
+    <PersonsTable Triage="true" />
+    <p class="small text-muted mt-2">Der Einsatzabschnitt (EA) ist derselbe wie in der oberen Tabelle.</p>
+    <PersonsLegend />
+}

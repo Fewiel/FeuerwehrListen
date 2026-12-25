@@ -1,5 +1,6 @@
 @page "/fuehrungshilfen"
 @page "/fuehrungshilfen/{PageId}"
+@page "/fuehrungshilfen/{PageId}/{View}"
 @layout MainLayout
 @using System.Net
 @using FeuerwehrListen.Client.Models
@@ -33,15 +34,23 @@
     {
         <a href="@BackHref" class="ca-back"><i class="bi bi-chevron-left me-1"></i>@BackTitle</a>
         <DeadlineBand Content="_content" Page="_page" />
-        <h1 class="mb-3">@_page.Title</h1>
+        @if (!IsReport) { <h1 class="mb-3">@_page.Title</h1> }
         @if (Notes.SaveFailed) { <div class="alert alert-danger">Der Browser speichert die Eingaben gerade nicht. Beim Schließen der App gehen sie verloren.</div> }
-        @if (_page.IsMenu) { <CommandAidMenu Pages="Pages(_page.Entries)" /> }
+        @if (IsReport) { <SituationReportView Page="ReportPage" Content="_content" /> }
+        else if (_page.IsMenu) { <CommandAidMenu Pages="Pages(_page.Entries)" /> }
         else if (_page.IsDocument) { <CommandAidDocument Page="_page" @key="_page.Id" /> }
+        else if (_page.Tool == CommandAidPage.ToolPersons) { <PersonsTool /> }
+        else if (_page.Tool == CommandAidPage.ToolBuilding) { <BuildingTool /> }
+        else if (_page.Tool == CommandAidPage.ToolPlanning) { <PlanningTool /> }
         else
         {
             @foreach (var block in _page.Blocks) { <CommandAidBlockView Block="block" Content="_content" @key="block" /> }
         }
-        @if (_page.Source is not null) { <p class="small text-muted mt-3">@_page.Source</p> }
+        @if (!IsReport && SituationReport.Exists(_page))
+        {
+            <a class="btn btn-outline-primary mt-2" style="min-height:44px;" href="/fuehrungshilfen/@_page.Id/bericht"><i class="bi bi-printer me-1"></i>Als Bericht zeigen und drucken</a>
+        }
+        @if (!IsReport && _page.Source is not null) { <p class="small text-muted mt-3">@_page.Source</p> }
     }
 </div>
 
@@ -59,6 +68,11 @@
 
 @code {
     [Parameter] public string? PageId { get; set; }
+    /// <summary>"bericht" = Lageuebersicht zu den Eingaben der Seite.</summary>
+    [Parameter] public string? View { get; set; }
+
+    private bool IsReport => _page?.Tool == CommandAidPage.ToolReport || View == "bericht";
+    private CommandAidPage ReportPage => _page!.Tool == CommandAidPage.ToolReport ? _content!.Page(_page.Topic)! : _page;
 
     private CommandAidContent? _content;
     private CommandAidPage? _page;
@@ -93,6 +107,6 @@
 
     // Zurueck fuehrt dahin, woher man kam; beim Direktaufruf in das Menue, in dem die Seite steht.
     private CommandAidPage? BackPage => Service.Previous is { } id ? _content!.Page(id) : _content!.Pages.FirstOrDefault(p => p.Entries.Contains(_page!.Id));
-    private string BackHref => BackPage is { } p ? $"/fuehrungshilfen/{p.Id}" : "/fuehrungshilfen";
-    private string BackTitle => BackPage?.Title ?? _content!.Title;
+    private string BackHref => View != null ? $"/fuehrungshilfen/{_page!.Id}" : BackPage is { } p ? $"/fuehrungshilfen/{p.Id}" : "/fuehrungshilfen";
+    private string BackTitle => View != null ? _page!.Title : BackPage?.Title ?? _content!.Title;
 }

@@ -22,7 +22,7 @@ public sealed class CommandAidContent
     public List<CommandAidKeyword> AllKeywords() => Pages.SelectMany(p => p.Blocks).SelectMany(b => b.Keywords).ToList();
 }
 
-/// <summary>Eine Seite: Untermenue (Entries), Dokument (File bzw. Images) oder Uebersicht (Blocks).</summary>
+/// <summary>Eine Seite: Untermenue (Entries), Dokument (File bzw. Images), Werkzeug (Tool) oder Uebersicht (Blocks).</summary>
 public sealed class CommandAidPage
 {
     public string Id { get; set; } = "";
@@ -37,6 +37,17 @@ public sealed class CommandAidPage
     /// <summary>Seiten des Dokuments als Bilder - Handys zeigen PDF in installierten Apps unzuverlaessig.</summary>
     public List<string> Images { get; set; } = new();
     public List<CommandAidBlock> Blocks { get; set; } = new();
+
+    /// <summary>Eingebautes Einsatzwerkzeug, siehe <see cref="Tools"/>.</summary>
+    public string? Tool { get; set; }
+    /// <summary>Nur bei Tool = "report": Seite, deren Eingaben die Lageuebersicht zeigt.</summary>
+    public string? Topic { get; set; }
+
+    public const string ToolPersons = "persons";
+    public const string ToolBuilding = "building";
+    public const string ToolPlanning = "planning";
+    public const string ToolReport = "report";
+    public static readonly string[] Tools = { ToolPersons, ToolBuilding, ToolPlanning, ToolReport };
 
     public bool IsMenu => Entries.Count > 0;
     public bool IsDocument => File != null || Images.Count > 0;
@@ -99,6 +110,9 @@ public sealed class CommandAidChecklist
     public bool OneOf { get; set; }
     /// <summary>Beschriftung eines Textfelds unter den Punkten.</summary>
     public string? FreeText { get; set; }
+    /// <summary>"checked": In der Lageuebersicht stehen nur die angekreuzten Punkte, z. B. Meldegruende.</summary>
+    public string? Report { get; set; }
+    public const string ReportChecked = "checked";
     public List<CommandAidPoint> Points { get; set; } = new();
 }
 

@@ -2,7 +2,7 @@
   "format": 1,
   "title": "Führungshilfen",
   "status": "Beispielinhalte – bitte durch eigene, freigegebene Unterlagen ersetzen.",
-  "start": ["checklisten", "alarm", "nachschlagen"],
+  "start": ["checklisten", "werkzeuge", "alarm", "nachschlagen"],
   "pages": [
     { "id": "checklisten", "title": "Checklisten", "entries": ["checkliste_beispiel"] },
     {
@@ -20,9 +20,18 @@
           }
         },
         { "type": "timer", "id": "rettung", "text": "Menschenrettung" },
-        { "type": "number", "id": "kraefte", "text": "Kräfteansatz in Gruppen", "max": 4 }
+        { "type": "number", "id": "kraefte", "text": "Kräfteansatz in Gruppen", "max": 4 },
+        { "type": "link", "page": "gebaeude" },
+        { "type": "link", "page": "patienten" },
+        { "type": "link", "page": "planung" },
+        { "type": "link", "page": "lage_beispiel" }
       ]
     },
+    { "id": "lage_beispiel", "title": "Lageübersicht", "tool": "report", "topic": "checkliste_beispiel" },
+    { "id": "werkzeuge", "title": "Einsatzwerkzeuge", "entries": ["patienten", "gebaeude", "planung", "meldung"] },
+    { "id": "patienten", "title": "Patientenübersicht", "tool": "persons" },
+    { "id": "gebaeude", "title": "Gebäudekontrolle", "tool": "building" },
+    { "id": "planung", "title": "Einsatzplanung", "tool": "planning" },
     {
       "id": "meldung", "title": "Meldung mit Frist",
       "blocks": [{ "type": "deadline", "id": "meldung", "text": "Meldung", "minutes": 30, "items": ["Beispiel für eine Frist. Dauer und Text legt ihr selbst fest."] }]

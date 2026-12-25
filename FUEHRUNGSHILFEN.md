@@ -42,7 +42,8 @@ Umlaute und Leerzeichen). Höchstens 60 MB, entpackt 120 MB. Enthält das Paket 
 
 * ein **Menü** (`entries`: Ids der Unterseiten),
 * ein **Dokument** (`file`: PDF, `images`: die Seiten als Bilder – Handys zeigen PDF in installierten Apps
-  unzuverlässig, darum beides angeben) oder
+  unzuverlässig, darum beides angeben),
+* ein **Einsatzwerkzeug** (`tool`, siehe unten) oder
 * eine **Übersicht** (`blocks`: Bausteine von oben nach unten).
 
 | `type` | Felder | Darstellung |
@@ -75,9 +76,25 @@ Umlaute und Leerzeichen). Höchstens 60 MB, entpackt 120 MB. Enthält das Paket 
 ```
 
 `canSkip`: zweites Antippen setzt ein rotes X für „nicht erforderlich“. `oneOf`: es gilt immer nur ein Punkt.
+`report: "checked"` zeigt in der Lageübersicht nur die angekreuzten Punkte (für Meldegründe).
 `numbered`, `note` (Hinweis darüber) und `freeText` (Beschriftung eines Textfelds) sind freiwillig. Unterpunkte
 klappen auf, sobald der Punkt abgehakt ist. Jede Liste braucht eine eigene `id`: unter ihr und dem Text des
 Punkts sind die Haken gespeichert.
+
+### Einsatzwerkzeuge
+
+| `tool` | Werkzeug |
+|---|---|
+| `persons` | Patientenübersicht: Personen je Einsatzabschnitt und Sichtungskategorien, Summen rechnet die App |
+| `building` | Gebäudekontrolle: Haus aus Geschossen und Nutzungseinheiten, Antippen wechselt durchsucht / Brand / verraucht / offen |
+| `planning` | Einsatzplanung: Tabelle Priorität, Gefahr / Problem, Taktik, Umsetzung, Nachforderung |
+| `report` | Lageübersicht zur Seite in `topic`, z. B. `{ "id": "lage_brand", "title": "Lageübersicht", "tool": "report", "topic": "brand" }` |
+
+Jedes Werkzeug gibt es einmal: Alle Seiten, die darauf verweisen, zeigen dieselben Eingaben.
+
+Die **Lageübersicht** gibt nur wieder, was eingetragen ist, mit Uhrzeit; alles andere steht als „offen“ da.
+Sie folgt den Bausteinen der Seite: Checklisten, Uhr, Frist, Zahl und verlinkte Werkzeuge. Gedruckt oder als
+PDF gesichert wird sie über den Druckdialog des Geräts. Jede Seite mit Eingaben lässt sich auch einzeln drucken.
 
 ## Eingaben im Einsatz
 

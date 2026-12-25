@@ -1,4 +1,5 @@
 @using FeuerwehrListen.Client.Models
+@inherits NotesComponent
 
 @* Zeichnet einen Baustein einer Seite (Arten: CommandAidBlock.Types). *@
 @switch (Block.Type)
@@ -67,7 +68,10 @@
     case CommandAidBlock.Link:
         @if (Content.Page(Block.Page) is { } target)
         {
-            <a class="btn btn-primary w-100 mb-3" style="min-height:52px;display:flex;align-items:center;justify-content:center;" href="/fuehrungshilfen/@target.Id">@target.Title</a>
+            <a class="btn btn-primary w-100 mb-3" style="min-height:56px;display:flex;flex-direction:column;align-items:center;justify-content:center;" href="/fuehrungshilfen/@target.Id">
+                @target.Title
+                @if (ToolState(target) is { Length: > 0 } state) { <span class="small fw-normal" style="white-space:normal;">@state</span> }
+            </a>
         }
         break;
     case CommandAidBlock.Checklist:
@@ -87,6 +91,15 @@
 @code {
     [Parameter, EditorRequired] public CommandAidBlock Block { get; set; } = default!;
     [Parameter, EditorRequired] public CommandAidContent Content { get; set; } = default!;
+
+    /// <summary>Stand eines Werkzeugs auf seiner Schaltflaeche.</summary>
+    private string ToolState(CommandAidPage page) => page.Tool switch
+    {
+        CommandAidPage.ToolPersons => new PersonCount(Notes).Summary,
+        CommandAidPage.ToolPlanning => new OperationPlan(Notes).Summary,
+        CommandAidPage.ToolBuilding when new BuildingCheck(Notes) is { IsDrawn: true } building => building.Progress,
+        _ => ""
+    };
 
     private static string Dial(string number) => new(number.Where(c => char.IsAsciiDigit(c) || c == '+').ToArray());
 }

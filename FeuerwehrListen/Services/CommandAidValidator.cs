@@ -61,6 +61,9 @@ public static class CommandAidValidator
             foreach (var id in page.Entries) Target(where, id);
             if (page.File != null) File(where, page.File);
             foreach (var name in page.Images) File(where, name);
+            if (page.Tool != null && !CommandAidPage.Tools.Contains(page.Tool))
+                errors.Add($"{where}: Das Werkzeug „{page.Tool}“ gibt es nicht. Erlaubt: {string.Join(", ", CommandAidPage.Tools)}.");
+            if (page.Tool == CommandAidPage.ToolReport) Target(where, page.Topic);
             foreach (var block in page.Blocks) CheckBlock(where, block, errors, lists, Target, File);
         }
         return errors;
@@ -126,6 +129,7 @@ public static class CommandAidValidator
         where += $", Checkliste „{list.Id}“";
         if (!Id.IsMatch(list.Id)) errors.Add($"{where}: Die id fehlt oder enthält unerlaubte Zeichen.");
         else if (!lists.Add(list.Id)) errors.Add($"{where}: Die id gibt es doppelt.");
+        if (list.Report is not (null or CommandAidChecklist.ReportChecked)) errors.Add($"{where}: „report“ kennt nur „{CommandAidChecklist.ReportChecked}“.");
         if (list.Points.Count == 0) errors.Add($"{where}: Es gibt keine Punkte.");
         foreach (var twice in list.Points.GroupBy(p => p.Text).Where(g => g.Key.Length == 0 || g.Count() > 1))
             errors.Add($"{where}: Der Punkt „{twice.Key}“ ist leer oder doppelt.");

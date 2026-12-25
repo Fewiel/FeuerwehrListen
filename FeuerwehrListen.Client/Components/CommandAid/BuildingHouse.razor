@@ -1,0 +1,84 @@
+@inherits NotesComponent
+
+@* Das Haus der Gebaeudekontrolle. Jede Farbe steht zusaetzlich als Text da, damit auch ein
+   Schwarz-Weiss-Druck lesbar ist. *@
+@{
+    var above = Building.FloorsAboveGround;
+    var hasStairs = Building.Stairs != Stairs.None;
+    // Ein Keller ohne Treppenraum folgt als eigene Zeile darunter.
+    var cellarBelow = Building.Units(BuildingCheck.Cellar) > 0 && hasStairs && !Building.StairsReachCellar;
+    var inColumns = cellarBelow ? above : Building.Floors;
+}
+<div class="ca-house @(ReadOnly ? "ca-house-read" : "")">
+    @if (above.Count > 0)
+    {
+        <svg viewBox="0 0 100 14" preserveAspectRatio="none" aria-hidden="true" style="display:block;height:46px;margin-left:44px;width:calc(100% - 44px);"><polygon points="0,14 50,0 100,14" fill="#C8102E" /></svg>
+    }
+    <div class="d-flex">
+        <div style="width:52px;">@Rows(inColumns, FloorTitle)</div>
+        @foreach (var column in Building.Columns)
+        {
+            @if (column.Area is null) { <div style="flex:1;min-width:0;">@Rows(inColumns, floor => Units(floor, column.Side))</div> }
+            else
+            {
+                <div class="d-flex flex-column" style="width:64px;">
+                    @Area(column.Area, column.Title, column.Title, false)
+                    @if (!Building.StairsReachCellar) { <div class="ca-ground"></div> }
+                </div>
+            }
+        }
+    </div>
+    @if (cellarBelow) { <div class="d-flex"><div style="width:52px;">@FloorTitle(BuildingCheck.Cellar)</div><div style="flex:1;min-width:0;">@AllUnits(BuildingCheck.Cellar)</div></div> }
+</div>
+
+<style>
+    .ca-house { max-width: 560px; }
+    .ca-floor { height: 76px; display: flex; align-items: center; font-weight: 600; font-size: .85rem; }
+    .ca-floor > * { flex: 1; min-width: 0; height: 100%; }
+    .ca-ground { height: 4px; background: #003B70; flex: none; }
+    .ca-area { display: flex; flex-direction: column; align-items: center; justify-content: center; flex: 1; border: 1px solid #003B70; padding: 2px; font-size: .8rem; line-height: 1.2; font-weight: 700; text-align: center; hyphens: auto; overflow: hidden; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .ca-area .s { font-weight: 600; font-size: .75rem; }
+    .ca-house-read .ca-floor { height: 54px; }
+</style>
+
+@code {
+    [Parameter, EditorRequired] public BuildingCheck Building { get; set; } = default!;
+    [Parameter] public bool ReadOnly { get; set; }
+
+    /// <summary>Geschosse untereinander, der Erdboden liegt ueber dem Keller.</summary>
+    private RenderFragment Rows(List<string> floors, Func<string, RenderFragment> row) => @<text>
+        @foreach (var floor in floors.Where(f => f != BuildingCheck.Cellar)) { @row(floor) }
+        <div class="ca-ground"></div>
+        @if (floors.Contains(BuildingCheck.Cellar)) { @row(BuildingCheck.Cellar) }
+    </text>;
+
+    private static RenderFragment FloorTitle(string floor) => @<div class="ca-floor"><span style="height:auto;">@floor</span></div>;
+
+    private RenderFragment Units(string floor, int side) => @<div class="ca-floor">
+        @foreach (var unit in Building.UnitsOf(floor, side)) { @Unit(floor, unit) }
+    </div>;
+
+    private RenderFragment AllUnits(string floor) => @<div class="ca-floor">
+        @foreach (var unit in Enumerable.Range(1, Building.Units(floor))) { @Unit(floor, unit) }
+    </div>;
+
+    private RenderFragment Unit(string floor, int unit) => Area(BuildingCheck.UnitArea(floor, unit), $"NE {unit}", $"{floor}, NE {unit}", floor == BuildingCheck.Cellar);
+
+    private RenderFragment Area(string area, string label, string description, bool cellar)
+    {
+        var (color, text, name) = Building.State(area) switch
+        {
+            AreaState.Searched => ("#1E7B34", "#fff", "durchsucht"),
+            AreaState.Fire => ("#C8102E", "#fff", "Brand"),
+            AreaState.Smoke => ("#000", "#fff", "Rauch"),
+            _ => (cellar ? "#E6DEE1" : "#fff", "#1A1A1A", "offen")
+        };
+        var time = ReadOnly ? Building.ChangedAt(area)?.ToString("HH:mm") : null;
+        return @<button type="button" class="ca-area" style="background:@color;color:@text;" disabled="@ReadOnly" aria-label="@($"{description}: {name}")" @onclick="() => Building.AdvanceAsync(area)">
+            <span lang="de">@label.Replace("Treppenraum", "Treppen\u00ADraum")</span>
+            @if (name == "durchsucht") { <i class="bi bi-check-lg" style="font-size:1.2rem;line-height:1;"></i> }
+            else { <span class="s">@name</span> }
+            @if (time is not null) { <span class="s">@time</span> }
+        </button>;
+    }
+}

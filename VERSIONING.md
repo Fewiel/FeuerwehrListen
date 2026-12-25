@@ -71,3 +71,5 @@ Beim Erhöhen von MAJOR/MINOR wird der rechte Teil auf 0 gesetzt.
   Nachalarmierung, Telefonnummern, Merkregeln, Merkblätter), als Paket in den Einstellungen einzuspielen
 * **3.17.0** – Führungshilfen: Checklisten mit Unterpunkten („erledigt“ / „nicht erforderlich“), Uhr für die
   Menschenrettung, Meldefrist mit Restzeit auf jeder Seite, Kräfteansatz; Eingaben bleiben auf dem Gerät
+* **3.18.0** – Führungshilfen: Einsatzwerkzeuge (Patientenübersicht mit Sichtung, Gebäudekontrolle, Einsatzplanung)
+  und Lageübersicht über alle Eingaben, druckbar bzw. als PDF
