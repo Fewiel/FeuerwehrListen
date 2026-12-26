@@ -24,6 +24,21 @@ public sealed class CommandAidService
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException) { return new(); }
     }
 
+    /// <summary>Zuletzt gelesener Dienstplan fuer das Hauptmenue.</summary>
+    public DutyRosterDto? Duty { get; private set; }
+
+    /// <summary>Liest den Dienstplan neu; false, wenn das nicht gelang (dann bleibt der letzte Stand).</summary>
+    /// <param name="fresh">Direkt bei OneDrive nachfragen statt den Zwischenstand des Servers zu nehmen.</param>
+    public async Task<bool> LoadDutyAsync(bool fresh)
+    {
+        try
+        {
+            Duty = await _http.GetFromJsonAsync<DutyRosterDto>("client-api/duty-roster" + (fresh ? "?fresh=true" : ""));
+            return Duty is { Available: true, Failed: false };
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException) { return false; }
+    }
+
     private List<TacticalSignGroup>? _signs;
 
     /// <summary>Taktische Zeichen der Lagedarstellung, einmal je Sitzung geladen.</summary>

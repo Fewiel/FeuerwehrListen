@@ -13,9 +13,9 @@ public static class DutyRosterEndpoints
 
     public static void MapDutyRoster(this WebApplication app)
     {
-        app.MapGet("/client-api/duty-roster", async (DutyRosterService service) =>
+        app.MapGet("/client-api/duty-roster", async (DutyRosterService service, bool? fresh) =>
         {
-            var state = await service.GetAsync();
+            var state = await service.GetAsync(fresh == true);
             var now = DateTime.Now;
             var current = state.Roster?.ShiftAt(now);
             return Results.Json(new

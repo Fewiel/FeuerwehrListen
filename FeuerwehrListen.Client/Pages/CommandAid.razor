@@ -21,6 +21,7 @@
     {
         <DeadlineBand Content="_content" />
         <h1 class="mb-3">@_content.Title</h1>
+        <DutyBanner />
         <CommandAidMenu Pages="Pages(_content.Start)" />
         <NewOperationButton />
         @if (_content.Status is not null) { <p class="small text-muted">@_content.Status</p> }

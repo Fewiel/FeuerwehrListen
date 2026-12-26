@@ -1,0 +1,102 @@
+@using FeuerwehrListen.Client.Models
+@implements IAsyncDisposable
+@inject CommandAidService Service
+@inject AppContextService AppCtx
+@inject IJSRuntime JS
+
+@* Aktueller und naechster Einsatzfuehrungsdienst. Fragt bei jedem Oeffnen bei OneDrive nach, auch wenn
+   die App nur aus dem Hintergrund zurueckkommt. Ohne Freigabe fuer den Dienstplan bleibt der Kasten weg. *@
+@if (_allowed)
+{
+    <a href="/einsatzfuehrungsdienst" class="ca-duty mb-2" style="background:#C8102E;color:#fff;">
+        <span>Aktueller EFD</span>
+        <b style="font-size:1.6rem;">@Person(Roster?.Current)</b>
+        @if (Roster?.Current is { } current) { <span>bis @Label(current.End) Uhr</span> }
+    </a>
+    <a href="/einsatzfuehrungsdienst" class="ca-duty" style="background:#fff;border:1px solid #E5E1DB;">
+        <span>Nächster EFD</span>
+        <b style="font-size:1.25rem;">@Person(Next)</b>
+        @if (Next is { } next) { <span>ab @Label(next.Start) Uhr</span> }
+    </a>
+    <div class="d-flex align-items-center mb-3" style="gap:12px;min-height:44px;" role="status">
+        <span class="small @(IsStale ? "text-danger fw-semibold" : "text-muted")" style="flex:1;">@Status</span>
+        @if (_failed && !_loading) { <button class="btn btn-outline-primary" style="min-height:44px;" @onclick="() => LoadAsync(true)">Erneut laden</button> }
+    </div>
+}
+
+<style>
+    .ca-duty { display: flex; flex-direction: column; padding: 12px 16px; border-radius: 12px; line-height: 1.35; color: inherit; text-decoration: none; }
+    .ca-duty b { overflow-wrap: anywhere; }
+</style>
+
+@code {
+    private static readonly System.Globalization.CultureInfo De = new("de-DE");
+    /// <summary>Bleibt das Menue offen (Tablet im ELW), soll der Dienstwechsel von selbst erscheinen.</summary>
+    private static readonly TimeSpan Every = TimeSpan.FromMinutes(1);
+
+    private readonly CancellationTokenSource _stop = new();
+    private DotNetObjectReference<DutyBanner>? _self;
+    private bool _allowed;
+    private bool _loading;
+    private bool _failed;
+
+    /// <summary>Zuletzt gelesener Plan; bleibt stehen, waehrend neu abgefragt wird.</summary>
+    private DutyRosterDto? Roster => Service.Duty is { Available: true } duty ? duty : null;
+    private DutyShiftDto? Next => Roster?.Upcoming.FirstOrDefault();
+    private bool IsStale => _failed && !_loading;
+
+    private string Status
+    {
+        get
+        {
+            var at = Roster?.LoadedAt?.ToString("d. MMMM, HH:mm", De);
+            if (_loading) return at is null ? "Verbindung zu OneDrive" : $"Plan wird aktualisiert. Stand: {at} Uhr";
+            if (_failed) return at is null ? "Dienstplan konnte nicht geladen werden." : $"Dienstplan konnte nicht geladen werden. Du siehst den Stand vom {at} Uhr, Änderungen danach fehlen.";
+            return $"Stand: {at} Uhr";
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        _allowed = (await AppCtx.GetAsync())?.Modules.DutyRoster == true;
+        if (!_allowed || _stop.IsCancellationRequested) return;
+        _self = DotNetObjectReference.Create(this);
+        await JS.InvokeVoidAsync("fwVisible.watch", _self);
+        await LoadAsync(true);
+        using var timer = new PeriodicTimer(Every);
+        try { while (await timer.WaitForNextTickAsync(_stop.Token)) await LoadAsync(false); }
+        catch (OperationCanceledException) { }
+    }
+
+    /// <summary>Die App ist wieder im Vordergrund.</summary>
+    [JSInvokable]
+    public Task Visible() => LoadAsync(true);
+
+    private async Task LoadAsync(bool fresh)
+    {
+        if (_loading) return;
+        // Der stille Abgleich je Minute soll nicht jedes Mal "wird aktualisiert" zeigen.
+        _loading = fresh;
+        StateHasChanged();
+        _failed = !await Service.LoadDutyAsync(fresh);
+        _loading = false;
+        if (!_stop.IsCancellationRequested) StateHasChanged();
+    }
+
+    private string Person(DutyShiftDto? shift) => Roster is null ? (_loading ? "Plan wird geladen" : "Unbekannt") : shift is null ? "Kein Plan" : shift.Person ?? "Niemand eingetragen";
+
+    private static string Label(DateTime time)
+    {
+        var days = (time.Date - DateTime.Today).Days;
+        return $"{(days == 0 ? "heute" : days == 1 ? "morgen" : time.ToString("dddd, d. MMMM", De))}, {time:HH:mm}";
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _stop.Cancel();
+        try { if (_self is not null) await JS.InvokeVoidAsync("fwVisible.stop"); }
+        catch (Exception ex) when (ex is JSDisconnectedException or InvalidOperationException) { /* Verbindung schon weg */ }
+        _self?.Dispose();
+    }
+}
