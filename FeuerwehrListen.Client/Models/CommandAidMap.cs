@@ -16,12 +16,18 @@ public sealed class CommandAidMap
     public string Source { get; set; } = "";
     public List<CommandAidPlaceKind> Kinds { get; set; } = new();
     public List<CommandAidPlace> Places { get; set; } = new();
+    /// <summary>Weitere kritische Infrastruktur, die nur mit der Taste in der Karte steht.</summary>
+    public List<CommandAidPlace> CriticalPlaces { get; set; } = new();
     /// <summary>Moegliche Bereitstellungsraeume.</summary>
     public List<CommandAidPlace> Staging { get; set; } = new();
     /// <summary>Moegliche Betreuungsraeume.</summary>
     public List<CommandAidPlace> Care { get; set; } = new();
     /// <summary>Oertliche Fahrzeuge fuer die Lagedarstellung.</summary>
     public List<CommandAidVehicle> Vehicles { get; set; } = new();
+
+    /// <summary>Was die Taste "Kritische Infrastruktur" einblendet.</summary>
+    public IEnumerable<CommandAidPlace> Infrastructure() => Places.Where(p => Kind(p) is { Critical: true }).Concat(CriticalPlaces);
+    public CommandAidPlaceKind? Kind(CommandAidPlace place) => Kinds.Find(k => k.Id == place.Kind);
 }
 
 /// <summary>Abschnitt "terrain" des Inhaltspakets. Beide Dateien haben denselben Nullpunkt wie die Kartendatei.</summary>
@@ -83,6 +89,8 @@ public sealed class CommandAidPlaceKind
     public string Title { get; set; } = "";
     public string Letter { get; set; } = "";
     public string Color { get; set; } = "";
+    /// <summary>Gehoert zur kritischen Infrastruktur.</summary>
+    public bool Critical { get; set; }
 }
 
 public sealed class CommandAidPlace
@@ -92,6 +100,8 @@ public sealed class CommandAidPlace
     public string Name { get; set; } = "";
     /// <summary>Adresse bzw. was vor der Nutzung zu bedenken ist.</summary>
     public string? Info { get; set; }
+    /// <summary>Weitere Angaben, stehen nach dem Antippen als eigene Zeilen da.</summary>
+    public List<string> Notes { get; set; } = new();
     public double Lat { get; set; }
     public double Lon { get; set; }
 }

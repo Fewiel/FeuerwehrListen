@@ -22,6 +22,26 @@ public class CommandMapTests
     private static CommandAidPlace Area(string name, double metersNorth) => new() { Name = name, Lat = 52 + metersNorth / 111250, Lon = 7 };
 
     [Test]
+    public void Kritische_Infrastruktur_sind_markierte_Arten_und_Zusatzorte()
+    {
+        var map = new CommandAidMap
+        {
+            Kinds = { new() { Id = "schule", Critical = true }, new() { Id = "laden" }, new() { Id = "wache", Critical = true } },
+            Places = { new() { Kind = "schule", Name = "Schule" }, new() { Kind = "laden", Name = "Laden" } },
+            CriticalPlaces = { new() { Kind = "wache", Name = "Wache" } }
+        };
+        Assert.That(map.Infrastructure().Select(p => p.Name), Is.EqualTo(new[] { "Schule", "Wache" }));
+    }
+
+    [Test]
+    public void Zusatzort_mit_unbekannter_Art_wird_abgelehnt()
+    {
+        var content = new CommandAidContent { Map = new() { CriticalPlaces = { new() { Kind = "x", Name = "Wache", Lat = 52, Lon = 7 } } } };
+        var errors = CommandAidValidator.Check(content, new HashSet<string>(), new HashSet<string>());
+        Assert.That(errors, Has.Some.Contains("„x“ von „Wache“"));
+    }
+
+    [Test]
     public void Raeume_im_Umkreis_der_naechste_zuerst()
     {
         var found = MapGeometry.Nearby(Map, Map.Places[0], Map.Staging, 500);

@@ -103,8 +103,8 @@ public static class CommandAidValidator
             if (string.IsNullOrWhiteSpace(kind.Title) || kind.Letter.Length is 0 or > 2 || !Color.IsMatch(kind.Color))
                 errors.Add($"{where}: Ortsart „{kind.Id}“ braucht „title“, „letter“ (höchstens 2 Zeichen) und „color“ (#RRGGBB).");
         }
-        foreach (var place in map.Places.Where(p => !kinds.Contains(p.Kind ?? ""))) errors.Add($"{where}: Die Ortsart „{place.Kind}“ von „{place.Name}“ gibt es nicht.");
-        foreach (var place in map.Places.Concat(map.Staging).Concat(map.Care).Where(p => string.IsNullOrWhiteSpace(p.Name) || !IsPosition(p.Lat, p.Lon)))
+        foreach (var place in map.Places.Concat(map.CriticalPlaces).Where(p => !kinds.Contains(p.Kind ?? ""))) errors.Add($"{where}: Die Ortsart „{place.Kind}“ von „{place.Name}“ gibt es nicht.");
+        foreach (var place in map.Places.Concat(map.CriticalPlaces).Concat(map.Staging).Concat(map.Care).Where(p => string.IsNullOrWhiteSpace(p.Name) || !IsPosition(p.Lat, p.Lon)))
             errors.Add($"{where}: Der Ort „{place.Name}“ hat keinen Namen oder keine gültige Lage.");
         foreach (var vehicle in map.Vehicles)
         {

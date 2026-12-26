@@ -52,7 +52,7 @@ else
         }
     </div>
 
-    <MapCanvas @ref="_canvas" Map="Map" OnTap="TapAsync" OnMove="MoveAsync" OnReady="FitAsync" Content="Content()" />
+    <MapCanvas @ref="_canvas" Map="Map" OnTap="TapAsync" OnMove="MoveAsync" OnReady="FitAsync" IgnoresSites="_placing is not null || _draft is not null" Content="Content()" />
 
     @if (_selected is not null)
     {
@@ -86,7 +86,7 @@ else
     @* Gedruckt wird nur die Karte, so gross wie das Blatt es zulaesst. Die Quellenangabe in der Karte muss bleiben. *@
     <style>
         @@media print {
-            .ca h1 { display: none; }
+            .ca h1, .ca .ca-site { display: none !important; }
             .ca .ca-map canvas { max-width: 180mm; max-height: 250mm; }
         }
     </style>

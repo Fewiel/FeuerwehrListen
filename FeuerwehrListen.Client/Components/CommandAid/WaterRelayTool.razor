@@ -42,14 +42,11 @@
         <MapButtons Title="Ausgangsdruck der Pumpen" Options="Outlets" Chosen="settings.Outlet == 10 ? 1 : 0" OnChoose="i => relay.SetSettingsAsync(settings with { Outlet = i == 1 ? 10 : 8 })" />
         <MapButtons Title="Ende der Strecke" Options="Ends" Chosen="settings.Open ? 1 : 0" OnChoose="i => relay.SetSettingsAsync(settings with { Open = i == 1 })" />
         <MapButtons Title="Verlauf der Leitung" Options="Courses" Chosen="relay.Straight ? 1 : 0" OnChoose="i => relay.SetStraightAsync(i == 1)" />
-        <p class="mt-3">10 bar nur, wenn alle Pumpen der Strecke nach EN 1028 gebaut sind (FPN 10). Mit Zwischenpunkten lenkst du die Leitung auf einen anderen Weg; ein Tipp auf einen Zwischenpunkt nimmt ihn weg.</p>
+        <p class="mt-3">10 bar nur mit Pumpen nach EN 1028 (FPN 10). Zwischenpunkte lenken die Leitung, ein Tipp darauf nimmt sie weg.</p>
     </div>
-    <p class="mt-3">Planungshilfe, kein Ersatz für die Erkundung der Strecke. Nicht eingerechnet sind Saughöhen über 3 m und Verluste in Armaturen. Aufstellplätze der Pumpen, Ergiebigkeit der Wasserentnahme sowie Querungen von Straßen und Bahn vor Ort prüfen.</p>
-    <p class="small text-muted">Gerechnet nach der Fachinformation „Wasserförderung über lange Schlauchstrecken“ der Staatlichen Feuerwehrschulen Bayern, auf die das IdF NRW in der Lernunterlage B2-180 verweist: 1 bar je 10 m Höhe, mindestens 1,5 bar Eingangsdruck, zwei B-Schläuche Reserve je Pumpe, eine Reservepumpe für je drei Pumpen. Der Reibungswert für 500 l/min stammt aus dem Aufgabenblatt Löschwasserförderung des IdF NRW, der für 400 l/min von der Hessischen Landesfeuerwehrschule.</p>
-    @foreach (var (title, url) in Sites)
-    {
-        <a class="d-flex align-items-center ca-noprint" style="min-height:44px;" href="@url" target="_blank" rel="noopener noreferrer">@title<i class="bi bi-box-arrow-up-right ms-2"></i></a>
-    }
+    <p class="mt-3">Planungshilfe. Strecke, Aufstellplätze und Wasserentnahme vor Ort prüfen.</p>
+    @* Im Einsatz zaehlt das Ergebnis: Rechenweg und Quellen stehen nur im Ausdruck. *@
+    <p class="small d-none d-print-block">Gerechnet nach der Fachinformation „Wasserförderung über lange Schlauchstrecken“ der Staatlichen Feuerwehrschulen Bayern, auf die das IdF NRW in der Lernunterlage B2-180 verweist: 1 bar je 10 m Höhe, mindestens 1,5 bar Eingangsdruck, zwei B-Schläuche Reserve je Pumpe, eine Reservepumpe für je drei Pumpen. Der Reibungswert für 500 l/min stammt aus dem Aufgabenblatt Löschwasserförderung des IdF NRW, der für 400 l/min von der Hessischen Landesfeuerwehrschule.</p>
     <CommandAidPrintStyle />
 }
 
@@ -60,12 +57,6 @@
     private static readonly string[] TapTitles = { "Wasserentnahme", "Einsatzstelle", "Zwischenpunkt" };
     private static readonly string[] Lines = { "einfach", "doppelt" }, Outlets = { "8 bar", "10 bar" };
     private static readonly string[] Ends = { "Einsatzstellenpumpe", "Behälter (offen)" }, Courses = { "Straßen und Wege", "gerade Linien" };
-    private static readonly (string Title, string Url)[] Sites =
-    {
-        ("Fachinformation 5.008, Staatliche Feuerwehrschulen Bayern (PDF)", "https://www.feuerwehr-lernbar.bayern/api/media/131/raw/131.pdf?version=1"),
-        ("Lernunterlage B2-180 Löschwasserversorgung, IdF NRW (PDF)", "https://lernkompass.idf.nrw/goto.php?target=file_38299_download&client_id=Feuer"),
-        ("Aufgabenblatt Löschwasserförderung, IdF NRW (PDF)", "https://lernkompass.idf.nrw/goto.php?target=file_80049_download&client_id=Feuer")
-    };
     /// <summary>So nah (in Pixeln) muss man einen Zwischenpunkt treffen.</summary>
     private const int Reach = 22;
 

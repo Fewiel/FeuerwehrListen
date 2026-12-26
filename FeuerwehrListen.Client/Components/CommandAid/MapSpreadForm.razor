@@ -30,7 +30,7 @@
         @foreach (var (place, at) in Hit)
         {
             <div class="d-flex justify-content-between py-1" style="gap:10px;break-inside:avoid;">
-                <span>@place.Name</span><span class="text-end">@plume.Meters(at) m@(plume.InDangerZone(at) ? ", Gefahrenbereich" : "")</span>
+                <span>@place.Name@(Hit.Count(h => h.Place.Name == place.Name) > 1 ? $", {place.Info}" : "")</span><span class="text-end">@plume.Meters(at) m@(plume.InDangerZone(at) ? ", Gefahrenbereich" : "")</span>
             </div>
         }
     }

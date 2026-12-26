@@ -37,9 +37,10 @@
     @if (route is not null)
     {
         <button class="btn btn-outline-primary mt-3 ca-noprint" style="min-height:44px;" @onclick="PrintAsync"><i class="bi bi-printer me-1"></i>Strecke und Ergebnis drucken</button>
-        <p class="mt-3">Straßen und Beschränkungen stammen aus OpenStreetMap. Was dort fehlt, zeigt die App als nicht erfasst. Tragfähigkeit, Kurvenradien und der Zustand der Wege stehen nicht in der Karte. Die Strecke vor dem Einsatz abfahren lassen.</p>
+        <p class="mt-3">Tragfähigkeit, Kurvenradien und Zustand der Wege stehen nicht in der Karte. Strecke vor dem Einsatz abfahren lassen.</p>
     }
-    <p class="small text-muted mt-3">Rechenweg: Umlaufzeit = Füllen + Entleeren + Hin- und Rückfahrt + Rüsten; ein Fahrzeug liefert Tankinhalt ÷ Umlaufzeit. Quellen: IdF NRW, Aufgabenblatt Kartenkunde/Löschwasserförderung (November 2024); LFS Baden-Württemberg, F4 Löschwasserversorgung (Februar 2026); Hessische Landesfeuerwehrschule, Löschwasserförderung (2019) und Löschfahrzeuge (Mindestinhalt nach Norm). Begegnung zweier Lkw: RASt 06, 6,35 m Fahrbahn, langsam 5,90 m. Ohne Angabe zur Breite gelten zwei markierte Spuren als ausreichend. Stellplätze und verschieden große Fahrzeuge sind daraus von uns weitergerechnet.</p>
+    @* Im Einsatz zaehlt das Ergebnis: Rechenweg und Quellen stehen nur im Ausdruck. *@
+    <p class="small d-none d-print-block mt-3">Rechenweg: Umlaufzeit = Füllen + Entleeren + Hin- und Rückfahrt + Rüsten; ein Fahrzeug liefert Tankinhalt ÷ Umlaufzeit. Quellen: IdF NRW, Aufgabenblatt Kartenkunde/Löschwasserförderung (November 2024); LFS Baden-Württemberg, F4 Löschwasserversorgung (Februar 2026); Hessische Landesfeuerwehrschule, Löschwasserförderung (2019) und Löschfahrzeuge (Mindestinhalt nach Norm). Vorbelegt sind die Werte des IdF NRW: Füllen und Entleeren 3.000 l in 3 Minuten, Rüsten 2 Minuten, Tempo rund 20 km/h; ohne vorbereitete Stellen nennen die Schulen in Hessen und Baden-Württemberg 8 Minuten, die LFS Hessen rechnet mit 30 km/h.</p>
     @if (Notes.HasAny(ShuttleInput.Prefix)) { <div class="ca-noprint"><ResetButton Label="Planung löschen" Question="Planung zum Pendelverkehr löschen?" OnConfirmed="ResetAsync" /></div> }
     <CommandAidPrintStyle />
 }

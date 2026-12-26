@@ -29,11 +29,11 @@
     {
         var now = Input.Calculate(0);
         yield return new(ShuttleInput.Demand, "Löschwasserbedarf", null, now.Demand.ToString(), Choices(Demands, "l/min"));
-        yield return new(ShuttleInput.Fill, "Füllen an der Entnahmestelle", "IdF NRW: 3.000 l in 3 Minuten", now.FillRate.ToString(), Choices(Rates, "l/min"));
-        yield return new(ShuttleInput.Empty, "Entleeren", "In einen Behälter, IdF NRW: 3.000 l in 3 Minuten. Ohne Behälter: „wie Bedarf“.", now.EmptyRate?.ToString() ?? ShuttleInput.LikeDemand,
+        yield return new(ShuttleInput.Fill, "Füllen an der Entnahmestelle", null, now.FillRate.ToString(), Choices(Rates, "l/min"));
+        yield return new(ShuttleInput.Empty, "Entleeren", "Ohne Behälter: „wie Bedarf“.", now.EmptyRate?.ToString() ?? ShuttleInput.LikeDemand,
             Choices(Rates, "l/min").Prepend((ShuttleInput.LikeDemand, "wie Bedarf")));
-        yield return new(ShuttleInput.Setup, "Rüsten und Rangieren je Umlauf", "IdF NRW: 2 Minuten. Ohne vorbereitete Stellen 8 Minuten (LFS Hessen und Baden-Württemberg).", now.Setup.ToString(), Choices(Enumerable.Range(0, 13), "min"));
-        yield return new(ShuttleInput.Speed, "Durchschnittstempo", "IdF NRW: 11 km, meist Waldwege, in 30 Minuten, also rund 20 km/h. LFS Hessen rechnet mit 30 km/h.", now.Speed.ToString(), Choices(new[] { 10, 20, 30, 40, 50, 60 }, "km/h"));
+        yield return new(ShuttleInput.Setup, "Rüsten und Rangieren je Umlauf", "Ohne vorbereitete Stellen 8 Minuten.", now.Setup.ToString(), Choices(Enumerable.Range(0, 13), "min"));
+        yield return new(ShuttleInput.Speed, "Durchschnittstempo", "20 km/h auf Waldwegen, 30 km/h auf Straßen.", now.Speed.ToString(), Choices(new[] { 10, 20, 30, 40, 50, 60 }, "km/h"));
         yield return new(ShuttleInput.Weight, "Schwerstes Fahrzeug, beladen", "Für Brücken und Straßen mit Gewichtsgrenze", Input.HeaviestWeight is { } weight ? Plain(weight) : "",
             Weights.Select(w => (Plain(w), $"{German.Short(w)} t")).Prepend(("", "offen")));
     }

@@ -124,8 +124,9 @@ nennt der Rechner die kleinste ausreichende Einheit.
 "map": {
   "file": "karte.bin", "name": "Musterstadt", "lat": 51.95, "lon": 7.35, "weatherStation": "10315",
   "source": "Karte: © OpenStreetMap-Mitwirkende (ODbL), Overture Maps, Microsoft, Esri",
-  "kinds":   [ { "id": "schule", "title": "Schulen", "letter": "S", "color": "#7A4B00" } ],
+  "kinds":   [ { "id": "schule", "title": "Schulen", "letter": "S", "color": "#7A4B00", "critical": true } ],
   "places":  [ { "kind": "schule", "name": "Grundschule", "info": "Schulweg 1", "lat": 51.951, "lon": 7.352 } ],
+  "criticalPlaces": [ { "kind": "schule", "name": "Musikschule", "info": "Schulweg 5", "notes": [ "Schlüssel im Rathaus" ], "lat": 51.954, "lon": 7.351 } ],
   "staging": [ { "name": "Festplatz", "info": "ca. 2.000 m²", "lat": 51.953, "lon": 7.349 } ],
   "care":    [ { "name": "Sporthalle", "info": "Schulweg 3", "lat": 51.952, "lon": 7.351 } ],
   "vehicles": [ { "name": "Musterstadt 01 HLF20 01", "sign": "FW_HLF20", "info": "Löschzug Mitte" } ]
@@ -138,6 +139,11 @@ Internet und bleibt nach dem ersten Öffnen im Speicher, bis die App geschlossen
 
 * **Orte**: Ein angetippter Ort oder jede andere Stelle der Karte zeigt mögliche Bereitstellungsräume (`staging`) und Betreuungsräume (`care`) im
   Umkreis von 300, 500 oder 1000 m, die Entfernung in Luftlinie. Es sind nur die eingetragenen Vorschläge.
+* **Kritische Infrastruktur**: Eine Taste blendet in jeder Karte (auch Starkregen, Wasserförderung, Pendelverkehr und
+  Lagedarstellung) alle Orte der Arten mit `"critical": true` ein, dazu die aus `criticalPlaces`, die sonst nicht
+  gezeigt werden. Antippen nennt Name, `info` und `notes`, in der Starkregenkarte auch die größte berechnete
+  Wassertiefe direkt am Gebäude. Ohne solche Orte fehlt die Taste. Schutzbedürftige Anschriften wie Unterkünfte
+  gehören nur in das eigene Inhaltspaket, nie ins Repository.
 * **Gefahrstoffausbreitung**: Antippen setzt die Einsatzstelle. Gezeichnet werden der Gefahrenbereich (Vorgabe
   50 m nach FwDV 500) und windabwärts eine Keule, so lang und an der breitesten Stelle so breit wie der
   Schutzabstand. Verfahren: Emergency Response Guidebook 2024. Die App enthält **keine Stoffdaten**: Den

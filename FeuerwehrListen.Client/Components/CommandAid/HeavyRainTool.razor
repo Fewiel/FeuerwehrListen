@@ -11,13 +11,14 @@
     <div class="ca-text">@(Step.Info ?? " ")</div>
 </div>
 
-<MapCanvas @ref="_canvas" Map="Map" OnTap="TapAsync" Content="Content()" />
+<MapCanvas @ref="_canvas" Map="Map" OnTap="TapAsync" OnSite="SiteAsync" SiteDetails="@_depth" Content="Content()" />
 
 <div class="ca-depths mt-2" aria-label="Wassertiefe">
     @foreach (var depth in Rain.Depths) { <span><i style="background:@depth.Color;"></i>@depth.Text</span> }
 </div>
 <div class="mt-2" role="status">
-    @if (_at is null) { <p class="mb-2 ca-noprint">Tippe in die Karte, um die Wassertiefe an einer Stelle zu sehen.</p> }
+    @if (_site is not null) { }
+    else if (_at is null) { <p class="mb-2 ca-noprint">Tippe in die Karte, um die Wassertiefe an einer Stelle zu sehen.</p> }
     else { <p class="mb-2">@_depth</p> }
 </div>
 <button class="btn btn-outline-primary ca-noprint" style="min-height:44px;" @onclick='() => JS.InvokeVoidAsync("print")'><i class="bi bi-printer me-1"></i>Karte drucken</button>
@@ -43,9 +44,16 @@
 
     private const string NoData = "Für diese Stelle liegen keine Angaben vor.";
 
+    /// <summary>Breite des Streifens um ein Gebaeude; im Gebaeude selbst nennt die Karte keine Tiefe. In Metern.</summary>
+    private const double Beside = 4;
+    /// <summary>Umkreis fuer Anlagen ohne einzelnen Grundriss, in Metern.</summary>
+    private const int Around = 30;
+
     private MapCanvas? _canvas;
     private int _step;
     private MapPoint? _at;
+    /// <summary>Angetippte kritische Infrastruktur; dort zaehlt das Wasser rund um das Gebaeude.</summary>
+    private CommandAidPlace? _site;
     private string _depth = "";
 
     private CommandAidRainStep Step => Rain.Steps[_step];
@@ -62,7 +70,13 @@
 
     private async Task TapAsync((MapPoint At, double MetersPerPixel) tap)
     {
-        _at = tap.At;
+        (_at, _site) = (tap.At, null);
+        await ReadAsync();
+    }
+
+    private async Task SiteAsync(CommandAidPlace? site)
+    {
+        (_at, _site) = (site is null ? null : MapGeometry.At(Map, site), site);
         await ReadAsync();
     }
 
@@ -73,11 +87,16 @@
         if (Rain.Area.Count > 0 && !MapGeometry.Inside(Rain.Area.Select(p => new MapPoint(p[0], p[1])).ToList(), at)) { _depth = NoData; return; }
         var step = _step;
         _depth = "Wassertiefe wird gelesen …";
-        var depth = await _canvas!.RainDepthAsync(Tiles(Rain.Detail), at, Rain.Depths.Select(d => d.Color));
+        var colors = Rain.Depths.Select(d => d.Color);
+        var around = _site is null ? null : await _canvas!.RainAroundAsync(Tiles(Rain.Detail), at, colors, Beside, Around);
+        var depth = around?.Depth ?? await _canvas!.RainDepthAsync(Tiles(Rain.Detail), at, colors);
         // Inzwischen kann weitergeschoben oder woanders getippt worden sein.
         if (step != _step || at != _at) return;
+        var where = around is null ? null : around.Building ? "Direkt am Gebäude" : $"Im Umkreis von {Around} m";
         _depth = depth switch
         {
+            >= 0 when where is not null => $"{where} berechnet: {Rain.Depths[depth].Text}",
+            MapCanvas.NoWater when where is not null => $"{where} keine Wassertiefe berechnet (unter der kleinsten Stufe).",
             >= 0 => $"Berechnete Wassertiefe an dieser Stelle bei {Step.Label}: {Rain.Depths[depth].Text}",
             MapCanvas.NoWater => $"An dieser Stelle nennt die Karte bei {Step.Label} keine Wassertiefe (unter der kleinsten Stufe oder Gebäude).",
             MapCanvas.NoTile => NoData,
@@ -87,7 +106,7 @@
 
     private MapCanvas.RainTiles Tiles(CommandAidRainTiles tiles) => new(CommandAidService.FileUrl($"{tiles.Prefix}-{Step.Id}_"), tiles.Edge, tiles.Tiles);
 
-    private MapCanvas.Overlay Content() => new(Array.Empty<MapCanvas.Marker>(), null, 0, Array.Empty<MapCanvas.Numbered>(), Array.Empty<MapCanvas.Numbered>(), null, _at, 0, Array.Empty<MapPoint>())
+    private MapCanvas.Overlay Content() => new(Array.Empty<MapCanvas.Marker>(), null, 0, Array.Empty<MapCanvas.Numbered>(), Array.Empty<MapCanvas.Numbered>(), null, _site is null ? _at : null, 0, Array.Empty<MapPoint>())
     {
         Rain = Step.Id is null ? null : new(Tiles(Rain.Detail), Tiles(Rain.Overview))
     };

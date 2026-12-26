@@ -249,14 +249,49 @@ window.commandMap = (function () {
             var canvas = document.createElement("canvas"), c = canvas.getContext("2d"), size = tile.image.naturalWidth;
             canvas.width = canvas.height = 1;
             c.drawImage(tile.image, -Math.floor((x / set.edge - i) * size), -Math.floor((y / set.edge - j) * size));
-            var p = c.getImageData(0, 0, 1, 1).data;
-            if (p[3] < 128) return -1;
-            var best = -1, least = 1e9;
-            colors.forEach(function (color, index) {
-                var rgb = parseInt(color.slice(1), 16), r = p[0] - (rgb >> 16), g = p[1] - (rgb >> 8 & 255), b = p[2] - (rgb & 255), off = r * r + g * g + b * b;
-                if (off < least) { least = off; best = index; }
-            });
-            return best;
+            return depthIndex(c.getImageData(0, 0, 1, 1).data, 0, colors);
+        });
+    }
+
+    // Index der Farbe, die dem Bildpunkt ab "at" am naechsten kommt; -1 = durchsichtig.
+    function depthIndex(data, at, colors) {
+        if (data[at + 3] < 128) return -1;
+        var best = -1, least = 1e9;
+        colors.forEach(function (color, index) {
+            var rgb = parseInt(color.slice(1), 16), r = data[at] - (rgb >> 16), g = data[at + 1] - (rgb >> 8 & 255), b = data[at + 2] - (rgb & 255), off = r * r + g * g + b * b;
+            if (off < least) { least = off; best = index; }
+        });
+        return best;
+    }
+
+    // Tiefste Stufe in einem Streifen um das Gebaeude an der Stelle, ohne Grundriss im Umkreis.
+    // Ein Bildpunkt der Hilfsbilder ist ein Meter: eines zeigt, wo gesucht wird, das andere die Kacheln.
+    function rainAround(id, set, x, y, colors, beside, around) {
+        var test = document.createElement("canvas").getContext("2d");
+        var building = maps[id].layers.building.filter(function (f) {
+            return f.left <= x && f.right >= x && f.top <= y && f.bottom >= y && test.isPointInPath(f.path, x, y, "evenodd");
+        })[0];
+        var left = Math.floor(building ? building.left - beside : x - around), top = Math.floor(building ? building.top - beside : y - around);
+        var width = Math.ceil(building ? building.right + beside : x + around) - left, height = Math.ceil(building ? building.bottom + beside : y + around) - top;
+        function blank() { var c = document.createElement("canvas"); c.width = width; c.height = height; c = c.getContext("2d"); c.translate(-left, -top); return c; }
+        var search = blank(), water = blank();
+        if (building) { search.lineWidth = 2 * beside; search.lineJoin = "round"; search.stroke(building.path); }
+        else { search.arc(x, y, around, 0, 2 * Math.PI); search.fill(); }
+        water.imageSmoothingEnabled = false;
+        var needed = set.tiles.filter(function (t) {
+            return t[0] * set.edge < left + width && (t[0] + 1) * set.edge > left && t[1] * set.edge < top + height && (t[1] + 1) * set.edge > top;
+        });
+        var result = { depth: -2, building: !!building };
+        if (!needed.length) return result;
+        return Promise.all(needed.map(function (t) {
+            var tile = rainTile(set.url + t[0] + "_" + t[1] + ".webp");
+            return tile.done.then(function (ok) { if (ok) water.drawImage(tile.image, t[0] * set.edge, t[1] * set.edge, set.edge, set.edge); return ok; });
+        })).then(function (loaded) {
+            if (loaded.indexOf(false) >= 0) { result.depth = -3; return result; }
+            var where = search.getImageData(0, 0, width, height).data, depths = water.getImageData(0, 0, width, height).data;
+            result.depth = -1;
+            for (var i = 0; i < where.length; i += 4) if (where[i + 3]) result.depth = Math.max(result.depth, depthIndex(depths, i, colors));
+            return result;
         });
     }
 
@@ -382,7 +417,6 @@ window.commandMap = (function () {
     function drawOverlay(map, c) {
         var o = map.overlay, view = map.view;
         if (!o) return;
-        if (o.sketch) { drawSketch(map, c, o.sketch); return; }
         function X(p) { return (p.x - view.x) * view.scale + map.width / 2; }
         function Y(p) { return (p.y - view.y) * view.scale + map.height / 2; }
         function circle(x, y, r, fill, stroke, width) {
@@ -465,7 +499,12 @@ window.commandMap = (function () {
                 letter(prefix + p.number, X(p), Y(p), 12);
             });
         }
+        function sites() {
+            o.sites.forEach(function (p) { marker(p, 10); });
+            if (o.site) marker(o.site, 15);
+        }
         c.textAlign = "center"; c.textBaseline = "middle"; c.lineCap = "round";
+        if (o.sketch) { sites(); drawSketch(map, c, o.sketch); return; }
         if (o.plume) {
             c.beginPath();
             o.plume.forEach(function (p, i) { if (i) c.lineTo(X(p), Y(p)); else c.moveTo(X(p), Y(p)); });
@@ -482,6 +521,7 @@ window.commandMap = (function () {
             squares(o.staging, STAGING, "B");
             squares(o.care, CARE, "T");
         }
+        sites();
         o.hit.forEach(function (p) { circle(X(p), Y(p), 16, null, PLUME, 3); });
         if (o.relay) relay(o.relay);
         if (o.shuttle) shuttle(o.shuttle);
@@ -627,6 +667,7 @@ window.commandMap = (function () {
             draw(map, rainChanged);
         } },
         rainDepth: rainDepth,
+        rainAround: rainAround,
         // Zeigt den ganzen Umkreis um einen Punkt.
         focus: function (id, x, y, radius) {
             var map = maps[id];

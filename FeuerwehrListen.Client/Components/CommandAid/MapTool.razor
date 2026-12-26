@@ -16,12 +16,12 @@ else if (Notes.Loaded)
     var plume = IsSpread ? input.Plume : null;
     var staging = _selected is null ? new() : MapGeometry.Nearby(Map, _selected, Map.Staging, Radius);
     var care = _selected is null ? new() : MapGeometry.Nearby(Map, _selected, Map.Care, Radius);
-    var hit = plume is null ? new() : Map.Places.Select(p => (Place: p, At: At(p))).Where(p => plume.Covers(p.At)).OrderBy(p => plume.Source.DistanceTo(p.At)).ToList();
+    var hit = plume is null ? new() : Map.Places.Concat(Map.CriticalPlaces).Select(p => (Place: p, At: At(p))).Where(p => plume.Covers(p.At)).OrderBy(p => plume.Source.DistanceTo(p.At)).ToList();
 
     @if (Map.Kinds.Count > 0)
     {
         <div class="ca-kinds ca-noprint">
-            @foreach (var kind in Map.Kinds)
+            @foreach (var kind in Map.Kinds.Where(k => _critical || Map.Places.Any(p => p.Kind == k.Id)))
             {
                 var shown = !_hidden.Contains(kind.Id);
                 <button type="button" role="checkbox" aria-checked="@(shown ? "true" : "false")" class="@(shown ? "" : "off")" @onclick="() => Toggle(kind.Id)">
@@ -30,7 +30,7 @@ else if (Notes.Loaded)
             }
         </div>
     }
-    <MapCanvas @ref="_canvas" Map="Map" OnTap="Tap" Content="Draw(input, plume, staging, care, hit.Select(h => h.At))">
+    <MapCanvas @ref="_canvas" Map="Map" OnTap="Tap" OnCritical="ShowCritical" HiddenKinds="_hidden" DrawsPlaces="!IsSpread" Content="Draw(input, plume, staging, care, hit.Select(h => h.At))">
         @if (Hour is { } hour)
         {
             <div class="d-flex align-items-center" style="gap:10px;">
@@ -63,8 +63,6 @@ else if (Notes.Loaded)
 
 @code {
     private const string RadiusKey = "karte/umkreis";
-    /// <summary>So nah (in Pixeln) muss man einen Ort treffen.</summary>
-    private const int Reach = 26;
     private static readonly TimeSpan WindEvery = TimeSpan.FromMinutes(10);
 
     [Parameter, EditorRequired] public CommandAidMap Map { get; set; } = default!;
@@ -76,6 +74,7 @@ else if (Notes.Loaded)
     private readonly CancellationTokenSource _stop = new();
     private MapCanvas? _canvas;
     private CommandAidPlace? _selected;
+    private bool _critical;
     private View _view;
     private List<WindHour>? _wind;
 
@@ -108,17 +107,25 @@ else if (Notes.Loaded)
         if (view != View.Places) _selected = null;
     }
 
+    // Eingeschaltet sind alle Arten da, auch vorher ausgeblendete.
+    private void ShowCritical(bool critical)
+    {
+        _critical = critical;
+        if (critical) _hidden.ExceptWith(Map.Infrastructure().Select(p => p.Kind!));
+        else if (_selected is not null && Map.CriticalPlaces.Contains(_selected)) _selected = null;
+    }
+
     private MapPoint At(CommandAidPlace place) => MapGeometry.At(Map, place);
 
     private MapCanvas.Marker Mark(CommandAidPlace place)
     {
         var at = At(place);
         if (place.Kind is null) return new(at.X, at.Y, "#C8102E", "X"); // frei gesetzte Stelle
-        var kind = Map.Kinds.First(k => k.Id == place.Kind);
+        var kind = Map.Kind(place)!;
         return new(at.X, at.Y, kind.Color, kind.Letter);
     }
 
-    private IEnumerable<CommandAidPlace> Shown => Map.Places.Where(p => !_hidden.Contains(p.Kind!));
+    private IEnumerable<CommandAidPlace> Shown => Map.Places.Concat(_critical && !IsSpread ? Map.CriticalPlaces : Enumerable.Empty<CommandAidPlace>()).Where(p => !_hidden.Contains(p.Kind!));
 
     private MapCanvas.Overlay Draw(SpreadInput input, SpreadPlume? plume, List<NearbyArea> staging, List<NearbyArea> care, IEnumerable<MapPoint> hit) => new(
         Shown.Where(p => p != _selected).Select(Mark), _selected is null ? null : Mark(_selected), Radius,
@@ -129,7 +136,7 @@ else if (Notes.Loaded)
     {
         if (IsSpread) { await new SpreadInput(Notes, Hour).SetSourceAsync(tap.At); return; }
         var place = Shown.MinBy(p => At(p).DistanceTo(tap.At));
-        _selected = place is not null && At(place).DistanceTo(tap.At) <= Reach * tap.MetersPerPixel ? place : FreePlace(tap.At);
+        _selected = place is not null && At(place).DistanceTo(tap.At) <= MapCanvas.Reach * tap.MetersPerPixel ? place : FreePlace(tap.At);
         await _canvas!.FocusAsync(At(_selected), Radius);
     }
 
