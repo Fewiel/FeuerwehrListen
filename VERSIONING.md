@@ -107,3 +107,4 @@ Beim Erhöhen von MAJOR/MINOR wird der rechte Teil auf 0 gesetzt.
 * **3.32.4** – Führungshilfen: Tasten unter der Karte brechen auf schmalen Handys um, statt über den Rand zu ragen
 * **3.33.0** – Führungshilfen: taktische Zeichen klein und in fester Größe auf der Karte, Auswahl darunter mit
   häufigen Zeichen und eigenen Fahrzeugen; Regler der Starkregenkarte unter der Karte; Karten weiter vergrößerbar
+* **3.33.1** – Führungshilfen: Reservefahrzeuge stehen nicht in der Direktauswahl der Lagedarstellung, nur in der Suche

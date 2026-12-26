@@ -237,7 +237,8 @@ häufiger Zeichen (Liste in `SketchQuickSigns.razor`), „Alle Zeichen“ öffne
 Wer möchte, hinterlegt in `vehicles` **örtliche Fahrzeuge**: `name` (höchstens 40 Zeichen, wird die Beschriftung unter
 dem Zeichen), `sign` (Name aus `wwwroot/taktische-zeichen.json`) und `info` (Standort, wird mit durchsucht). Sie
 erscheinen über das Suchfeld „Örtliche Fahrzeuge suchen“, nicht in den Zeichengruppen; ohne `vehicles` fehlt das
-Feld. Fahrzeuge, die in `name` oder `info` den `name` der Karte nennen, stehen zusätzlich in der Direktauswahl. In einer gespeicherten oder exportierten Lage sind sie gewöhnliche, beschriftete Zeichen.
+Feld. Fahrzeuge, die in `name` oder `info` den `name` der Karte nennen, stehen zusätzlich in der Direktauswahl, außer
+mit „Reserve“ im Namen. In einer gespeicherten oder exportierten Lage sind sie gewöhnliche, beschriftete Zeichen.
 
 * **Räumliche Einsatzabschnitte** sind Vielecke mit Strichpunktgrenze und einem Schild für Bezeichnung und
   Abschnittsleiter. Sie werden als „EA 1“, „EA 2“ … durchgezählt und liegen unter Zeichen und Zeichnungen. In der

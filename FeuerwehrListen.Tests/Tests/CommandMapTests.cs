@@ -188,7 +188,7 @@ public class CommandMapTests
     [Test]
     public void Direktauswahl_zeigt_Fahrzeuge_der_eigenen_Gemeinde_ohne_Ortsnamen()
     {
-        var map = new CommandAidMap { Name = "Aldorf", Vehicles = { new() { Name = "Süddorf HLF20 01" }, new() { Name = "Rettung RTW 1", Info = "Wache Aldorf" }, new() { Name = "Aldorf HLF20 01" } } };
+        var map = new CommandAidMap { Name = "Aldorf", Vehicles = { new() { Name = "Süddorf HLF20 01" }, new() { Name = "Rettung RTW 1", Info = "Wache Aldorf" }, new() { Name = "Aldorf HLF20 01" }, new() { Name = "Rettung Aldorf NEF Reserve" } } };
         Assert.That(map.OwnVehicles().Select(map.ShortName), Is.EqualTo(new[] { "HLF20 01", "Rettung RTW 1" }));
         map.Name = "";
         Assert.That(map.OwnVehicles(), Is.Empty);
