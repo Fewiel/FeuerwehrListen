@@ -19,8 +19,13 @@
     else if (Item is SketchShape shape)
     {
         <p>@SketchGeometry.Measure(Map, shape). Zum Ändern die weißen Punkte auf der Karte ziehen.</p>
-        <label class="form-label" for="ca-label">Beschriftung</label>
+        <label class="form-label" for="ca-label">@(shape.Kind == SketchShape.Section ? "Bezeichnung" : "Beschriftung")</label>
         <input id="ca-label" class="form-control mb-2" maxlength="40" autocomplete="off" @bind="shape.Label" @bind:event="oninput" @bind:after="Changed" />
+        @if (shape.Kind == SketchShape.Section)
+        {
+            <label class="form-label" for="ca-leader">Abschnittsleiter</label>
+            <input id="ca-leader" class="form-control mb-2" maxlength="40" autocomplete="off" @bind="shape.Leader" @bind:event="oninput" @bind:after="Changed" />
+        }
         @if (shape.Kind == SketchShape.Circle)
         {
             <MapStepper Title="Radius" Value="@($"{shape.Radius} m")" Step="1" OnChange="steps => Resize(shape, steps)" />
@@ -37,9 +42,12 @@
                 }
             </div>
         </fieldset>
-        <label class="d-flex align-items-center" style="gap:12px;min-height:44px;">
-            <input type="checkbox" class="form-check-input m-0" style="width:22px;height:22px;" @bind="shape.Dashed" @bind:after="Changed" />Gestrichelt
-        </label>
+        @if (shape.Kind != SketchShape.Section)
+        {
+            <label class="d-flex align-items-center" style="gap:12px;min-height:44px;">
+                <input type="checkbox" class="form-check-input m-0" style="width:22px;height:22px;" @bind="shape.Dashed" @bind:after="Changed" />Gestrichelt
+            </label>
+        }
         <label class="form-label" for="ca-comment">Kommentar</label>
         <textarea id="ca-comment" class="form-control mb-2" rows="3" maxlength="500" @bind="shape.Comment" @bind:event="oninput" @bind:after="Changed"></textarea>
     }

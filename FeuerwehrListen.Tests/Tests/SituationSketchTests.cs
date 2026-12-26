@@ -37,6 +37,28 @@ public class SituationSketchTests
     }
 
     [Test]
+    public void Einsatzabschnitt_gibt_nach_was_in_ihm_liegt()
+    {
+        var area = Shape(SketchShape.Area, (-100, -100), (100, -100), (100, 100), (-100, 100));
+        var section = Shape(SketchShape.Section, (-500, -500), (500, -500), (500, 500), (-500, 500));
+        var sketch = new SituationSketch { Shapes = { area, section } };
+        Assert.That(SketchGeometry.Hit(Map, sketch, new MapPoint(0, 0), 1), Is.SameAs(area));
+        Assert.That(SketchGeometry.Hit(Map, sketch, new MapPoint(300, 300), 1), Is.SameAs(section));
+        Assert.That(SketchGeometry.Hit(Map, sketch, new MapPoint(-500, 0), 1), Is.SameAs(section), "auch der Rand zwischen letztem und erstem Punkt");
+    }
+
+    [Test]
+    public void Einsatzabschnitte_werden_durchgezaehlt()
+    {
+        var sketch = new SituationSketch();
+        for (var i = 0; i < 3; i++) sketch.Shapes.Add(SituationSketches.NewSection(sketch));
+        sketch.Shapes.RemoveAt(1);
+        sketch.Shapes.Add(SituationSketches.NewSection(sketch));
+        Assert.That(sketch.Shapes.Select(s => s.Label), Is.EqualTo(new[] { "EA 1", "EA 3", "EA 2" }));
+        Assert.That(sketch.Shapes.Select(s => s.Color).Distinct().Count(), Is.EqualTo(3));
+    }
+
+    [Test]
     public void Masse_stehen_in_lesbaren_Einheiten()
     {
         Assert.That(SketchGeometry.Measure(Map, Shape(SketchShape.Line, (0, 0), (300, 400), (300, 1400))), Is.EqualTo("Länge 1,5 km"));
@@ -76,7 +98,11 @@ public class SituationSketchTests
         sketch.Location = "Hauptstraße 1";
         sketch.Symbols.Add(new SketchSymbol { Name = "FW_LF20", Lat = 51.95, Lon = 7.35, Top = "1. LF" });
         sketch.Shapes.Add(Shape(SketchShape.Line, (0, 0), (100, 0)));
+        var section = Shape(SketchShape.Section, (0, 0), (100, 0), (100, 100));
+        (section.Label, section.Leader) = ("EA 1", "Muster");
+        sketch.Shapes.Add(section);
         var file = sketches.Export();
+        Assert.That(file, Does.Contain("\"kind\":\"section\"").And.Contain("\"leader\":\"Muster\"").And.Not.Contain("olygon"));
         Assert.That(file, Does.StartWith("{\"format\":\"efd-lage\",\"version\":1,").And.Contain("Hauptstraße"));
 
         var other = new SituationSketches(new Browser());
@@ -92,6 +118,8 @@ public class SituationSketchTests
     [TestCase("""{"format":"efd-lage","version":1,"symbols":[{"name":"X","lat":1,"lon":1}]}""", "„X“ gibt es hier nicht")]
     [TestCase("""{"format":"efd-lage","version":1,"symbols":[{"name":"FW_LF20","lat":99,"lon":1}]}""", "unvollständig")]
     [TestCase("""{"format":"efd-lage","version":1,"shapes":[{"kind":"area","points":[[1,1],[2,2]]}]}""", "unvollständig")]
+    [TestCase("""{"format":"efd-lage","version":1,"shapes":[{"kind":"section","points":[[1,1],[2,2]]}]}""", "unvollständig")]
+    [TestCase("""{"format":"efd-lage","version":1,"shapes":[{"kind":"section","leader":null,"points":[[1,1],[2,2],[1,2]]}]}""", "unvollständig")]
     [TestCase("""{"format":"efd-lage","version":1,"shapes":[{"kind":"line","points":[[1,1],[2]]}]}""", "unvollständig")]
     [TestCase("""{"format":"efd-lage","version":1,"shapes":[{"kind":"line","color":"red;x","points":[[1,1],[2,2]]}]}""", "unvollständig")]
     public async Task Import_lehnt_fehlerhafte_Dateien_ab(string json, string message)

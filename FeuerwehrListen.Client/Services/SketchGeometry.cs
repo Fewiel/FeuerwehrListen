@@ -21,21 +21,22 @@ public static class SketchGeometry
             && Math.Abs(at.X - tap.X) <= HalfWidth * metersPerPixel && Math.Abs(at.Y - tap.Y) <= HalfHeight * metersPerPixel);
         if (symbol != null) return symbol;
         var reach = Reach * metersPerPixel;
-        // Erst Linien und Raender: sonst verdeckt eine grosse Flaeche alles, was in ihr liegt.
+        // Erst Linien und Raender, Abschnitte zuletzt: sonst verdeckt eine grosse Flaeche alles, was in ihr liegt.
         return sketch.Shapes.LastOrDefault(s => EdgeDistance(Points(map, s), s, tap) <= reach)
+            ?? sketch.Shapes.LastOrDefault(s => s.Kind != SketchShape.Section && Inside(Points(map, s), s, tap))
             ?? sketch.Shapes.LastOrDefault(s => Inside(Points(map, s), s, tap));
     }
 
     private static double EdgeDistance(List<MapPoint> points, SketchShape shape, MapPoint tap)
     {
         if (shape.Kind == SketchShape.Circle) return Math.Abs(points[0].DistanceTo(tap) - shape.Radius);
-        return Segments(points, shape.Kind == SketchShape.Area).Min(s => Distance(s.From, s.To, tap));
+        return Segments(points, shape.IsPolygon).Min(s => Distance(s.From, s.To, tap));
     }
 
     private static bool Inside(List<MapPoint> points, SketchShape shape, MapPoint tap)
     {
         if (shape.Kind == SketchShape.Circle) return points[0].DistanceTo(tap) <= shape.Radius;
-        if (shape.Kind != SketchShape.Area) return false;
+        if (!shape.IsPolygon) return false;
         return Segments(points, true).Count(s => s.From.Y > tap.Y != s.To.Y > tap.Y
             && tap.X < (s.To.X - s.From.X) * (tap.Y - s.From.Y) / (s.To.Y - s.From.Y) + s.From.X) % 2 == 1;
     }
@@ -56,7 +57,7 @@ public static class SketchGeometry
     {
         var points = Points(map, shape);
         if (shape.Kind == SketchShape.Circle) return $"Radius {Length(shape.Radius)}, Fläche {Area(Math.PI * shape.Radius * shape.Radius)}";
-        var length = Segments(points, shape.Kind == SketchShape.Area).Sum(s => s.From.DistanceTo(s.To));
+        var length = Segments(points, shape.IsPolygon).Sum(s => s.From.DistanceTo(s.To));
         if (shape.Kind == SketchShape.Line) return $"Länge {Length(length)}";
         var area = Math.Abs(Segments(points, true).Sum(s => s.From.X * s.To.Y - s.To.X * s.From.Y)) / 2;
         return $"Umfang {Length(length)}, Fläche {Area(area)}";

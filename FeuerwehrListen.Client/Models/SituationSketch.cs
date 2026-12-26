@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace FeuerwehrListen.Client.Models;
 
 /// <summary>
@@ -39,13 +41,15 @@ public sealed class SketchSymbol
     public string Comment { get; set; } = "";
 }
 
-/// <summary>Gezeichnete Linie, Flaeche oder Kreis.</summary>
+/// <summary>Gezeichnete Linie, Flaeche, Kreis oder raeumlicher Einsatzabschnitt.</summary>
 public sealed class SketchShape
 {
     public const string Line = "line";
     public const string Area = "area";
     public const string Circle = "circle";
-    public static readonly string[] Kinds = { Line, Area, Circle };
+    /// <summary>Raeumlicher Einsatzabschnitt: Flaeche mit Bezeichnung (Label) und Leitung (Leader).</summary>
+    public const string Section = "section";
+    public static readonly string[] Kinds = { Line, Area, Circle, Section };
 
     public string Kind { get; set; } = Line;
     /// <summary>Punkte als [Breite, Laenge]; beim Kreis nur der Mittelpunkt.</summary>
@@ -55,7 +59,13 @@ public sealed class SketchShape
     public string Color { get; set; } = "#C8102E";
     public bool Dashed { get; set; }
     public string Label { get; set; } = "";
+    /// <summary>Abschnittsleiter, nur beim Einsatzabschnitt.</summary>
+    public string Leader { get; set; } = "";
     public string Comment { get; set; } = "";
+
+    /// <summary>Punkte bilden ein geschlossenes Vieleck.</summary>
+    [JsonIgnore]
+    public bool IsPolygon => Kind is Area or Section;
 }
 
 /// <summary>Gruppe aus taktische-zeichen.json (gebaut mit tools/taktische-zeichen).</summary>

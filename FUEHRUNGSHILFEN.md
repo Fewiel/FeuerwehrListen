@@ -152,7 +152,7 @@ Wetterdienstes sind frei nutzbar, solange die Quelle genannt wird. Im Quellcode 
 
 ### Lagedarstellung
 
-Reiter der Karte: taktische Zeichen und Zeichnungen (Linie, Fläche, Kreis), nach dem Vorbild von
+Reiter der Karte: taktische Zeichen und Zeichnungen (Linie, Fläche, Kreis, Einsatzabschnitt), nach dem Vorbild von
 [LAGEskizze](https://github.com/eftas/LAGEskizze). Zeichen lassen sich setzen, ziehen, oben und unten beschriften und
 kommentieren. Zusätzliche Angaben im Inhaltspaket braucht sie nicht.
 
@@ -161,6 +161,9 @@ dem Zeichen), `sign` (Name aus `wwwroot/taktische-zeichen.json`) und `info` (Sta
 erscheinen nur über das Suchfeld „Örtliche Fahrzeuge suchen“, nicht in den Zeichengruppen; ohne `vehicles` fehlt das
 Feld. In einer gespeicherten oder exportierten Lage sind sie gewöhnliche, beschriftete Zeichen.
 
+* **Räumliche Einsatzabschnitte** sind Vielecke mit Strichpunktgrenze und einem Schild für Bezeichnung und
+  Abschnittsleiter. Sie werden als „EA 1“, „EA 2“ … durchgezählt und liegen unter Zeichen und Zeichnungen. In der
+  Austauschdatei: `{"kind":"section","points":[[Breite,Länge],…],"color":"#0057B8","label":"EA 1","leader":"…","comment":"…"}`.
 * Mehrere Lagen bleiben **im Browser des Geräts** (localStorage, Schlüssel `fw-lagen`). „Neuer Einsatz“ löscht sie
   nicht; das geht je Lage auf der Seite selbst.
 * Export und Import als JSON-Datei (`"format": "efd-lage"`, Aufbau: `Models/SituationSketch.cs`), um eine Lage auf ein

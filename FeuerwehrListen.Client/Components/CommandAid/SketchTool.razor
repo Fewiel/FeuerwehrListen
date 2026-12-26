@@ -29,7 +29,7 @@ else
         else if (_draft is { } draft)
         {
             <div class="ca-panel mb-0 py-2">
-                <div>@(draft.Kind == SketchShape.Circle ? "Tippe auf die Mitte des Kreises." : $"Tippe die Punkte der {(draft.Kind == SketchShape.Line ? "Linie" : "Fläche")} nacheinander an.")</div>
+                <div>@(draft.Kind == SketchShape.Circle ? "Tippe auf die Mitte des Kreises." : $"Tippe die Punkte {(draft.Kind switch { SketchShape.Line => "der Linie", SketchShape.Section => "am Rand des Einsatzabschnitts", _ => "der Fläche" })} nacheinander an.")</div>
                 <div class="d-flex flex-wrap mt-2" style="gap:8px;">
                     @if (draft.Kind != SketchShape.Circle)
                     {
@@ -93,7 +93,7 @@ else
 }
 
 @code {
-    private static readonly (string Kind, string Title)[] Kinds = { (SketchShape.Line, "Linie"), (SketchShape.Area, "Fläche"), (SketchShape.Circle, "Kreis") };
+    private static readonly (string Kind, string Title)[] Kinds = { (SketchShape.Line, "Linie"), (SketchShape.Area, "Fläche"), (SketchShape.Circle, "Kreis"), (SketchShape.Section, "Einsatzabschnitt") };
 
     [Parameter, EditorRequired] public CommandAidMap Map { get; set; } = default!;
 
@@ -145,7 +145,7 @@ else
     private void Draw(string kind)
     {
         _selected = null;
-        _draft = new SketchShape { Kind = kind, Radius = kind == SketchShape.Circle ? 50 : 0 };
+        _draft = kind == SketchShape.Section ? SituationSketches.NewSection(Sketch) : new SketchShape { Kind = kind, Radius = kind == SketchShape.Circle ? 50 : 0 };
     }
 
     private void Cancel() => (_placing, _draft) = (null, null);
@@ -230,7 +230,7 @@ else
             Sketch.Symbols.Select(s => SketchGeometry.At(Map, s) is var at ? new MapCanvas.Symbol(at.X, at.Y, s.Name, s.Top, s.Bottom) : default!),
             // Was gerade gezeichnet wird, zeigt seine Punkte wie eine gewaehlte Zeichnung.
             (_draft is { Points.Count: > 0 } ? Sketch.Shapes.Append(_draft) : Sketch.Shapes)
-                .Select(s => new MapCanvas.Shape(s.Kind, SketchGeometry.Points(Map, s), s.Radius, s.Color, s.Dashed, s.Label)),
+                .Select(s => new MapCanvas.Shape(s.Kind, SketchGeometry.Points(Map, s), s.Radius, s.Color, s.Dashed, s.Label, s.Leader)),
             _selected is SketchSymbol symbol ? Sketch.Symbols.IndexOf(symbol) : -1,
             _draft is { Points.Count: > 0 } ? Sketch.Shapes.Count : _selected is SketchShape shape ? Sketch.Shapes.IndexOf(shape) : -1)
     };
@@ -239,5 +239,5 @@ else
 
     private IEnumerable<string> Lines(object item) => (item is SketchSymbol s
         ? new[] { string.Join(" / ", new[] { s.Top, s.Bottom }.Where(t => t.Length > 0)), s.Comment }
-        : new[] { ((SketchShape)item).Label, SketchGeometry.Measure(Map, (SketchShape)item), ((SketchShape)item).Comment }).Where(l => l.Length > 0);
+        : new[] { ((SketchShape)item).Label, ((SketchShape)item).Leader is { Length: > 0 } leader ? $"Abschnittsleiter: {leader}" : "", SketchGeometry.Measure(Map, (SketchShape)item), ((SketchShape)item).Comment }).Where(l => l.Length > 0);
 }

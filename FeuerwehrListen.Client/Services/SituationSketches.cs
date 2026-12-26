@@ -16,6 +16,7 @@ public sealed class SituationSketches
     public const int MaxFile = 1024 * 1024;
     private const int MaxItems = 500, MaxText = 500;
     private static readonly string[] Months = { "jan", "feb", "mär", "apr", "mai", "jun", "jul", "aug", "sep", "okt", "nov", "dez" };
+    private static readonly string[] SectionColors = { "#0057B8", "#1E7B34", "#B35C00", "#111111", "#C8102E" };
     private static readonly Regex Color = new("^#[0-9A-Fa-f]{6}$");
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
@@ -115,7 +116,7 @@ public sealed class SituationSketches
         }
         foreach (var s in sketch.Shapes)
         {
-            if (s is null || !Text(s.Kind, s.Color, s.Label, s.Comment) || !SketchShape.Kinds.Contains(s.Kind) || !Color.IsMatch(s.Color)
+            if (s is null || !Text(s.Kind, s.Color, s.Label, s.Leader, s.Comment) || !SketchShape.Kinds.Contains(s.Kind) || !Color.IsMatch(s.Color)
                 || s.Points is not { Count: <= MaxItems } || s.Points.Any(p => p is not { Length: 2 } || !Position(p[0], p[1]))
                 || s.Points.Count < MinPoints(s.Kind) || s.Kind == SketchShape.Circle && s.Radius is < 1 or > 20000)
                 return "Eine Zeichnung in der Datei ist unvollständig.";
@@ -123,7 +124,16 @@ public sealed class SituationSketches
         return null;
     }
 
-    public static int MinPoints(string kind) => kind switch { SketchShape.Area => 3, SketchShape.Line => 2, _ => 1 };
+    public static int MinPoints(string kind) => kind switch { SketchShape.Area or SketchShape.Section => 3, SketchShape.Line => 2, _ => 1 };
+
+    /// <summary>Neuer Einsatzabschnitt mit der naechsten freien Nummer; nebeneinanderliegende bekommen verschiedene Farben.</summary>
+    public static SketchShape NewSection(SituationSketch sketch)
+    {
+        var sections = sketch.Shapes.Where(s => s.Kind == SketchShape.Section).ToList();
+        var number = 1;
+        while (sections.Any(s => s.Label == $"EA {number}")) number++;
+        return new SketchShape { Kind = SketchShape.Section, Label = $"EA {number}", Color = SectionColors[(number - 1) % SectionColors.Length] };
+    }
 
     /// <summary>Datum-Uhrzeitgruppe: Tag, Uhrzeit, Monat, Jahr, z. B. 252303dez26.</summary>
     public static string DateGroup(DateTimeOffset time) => $"{time:ddHHmm}{Months[time.Month - 1]}{time:yy}";

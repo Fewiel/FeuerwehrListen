@@ -232,17 +232,38 @@ window.commandMap = (function () {
             c.strokeStyle = "rgba(255,255,255,.95)"; c.strokeText(value, x, y);
             c.fillStyle = color; c.fillText(value, x, y);
         }
+        // Schild eines Einsatzabschnitts mittig ueber ihm, damit sich Nachbarn nicht verdecken: Bezeichnung, darunter die Leitung.
+        function plate(s) {
+            var lines = [s.label, s.leader].filter(Boolean);
+            if (!lines.length) return;
+            var xs = s.points.map(X), middle = (Math.min.apply(null, xs) + Math.max.apply(null, xs)) / 2;
+            function font(i) { c.font = (i || !s.label ? "" : "bold ") + "13px " + FONT; }
+            var width = 14 + Math.max.apply(null, lines.map(function (t, i) { font(i); return c.measureText(t).width; }));
+            var height = 6 + 17 * lines.length, y = Math.min.apply(null, s.points.map(Y)) - 14 - height;
+            c.fillStyle = "#fff"; c.fillRect(middle - width / 2 - 2, y - 2, width + 4, height + 4);
+            c.fillStyle = s.color; c.fillRect(middle - width / 2, y, width, height);
+            c.fillStyle = "#fff";
+            lines.forEach(function (t, i) { font(i); c.fillText(t, middle, y + 12 + 17 * i); });
+        }
         c.textAlign = "center"; c.textBaseline = "middle"; c.lineCap = c.lineJoin = "round";
-        sketch.shapes.forEach(function (s, index) {
-            var circle = s.kind === "circle", first = s.points[0];
+        // Einsatzabschnitte liegen unter allem anderen.
+        function each(draw) {
+            [true, false].forEach(function (sections) {
+                sketch.shapes.forEach(function (s, index) { if ((s.kind === "section") === sections) draw(s, index); });
+            });
+        }
+        each(function (s, index) {
+            var section = s.kind === "section", circle = s.kind === "circle", first = s.points[0];
             c.beginPath();
             if (circle) c.arc(X(first), Y(first), s.radius * view.scale, 0, 2 * Math.PI);
             else s.points.forEach(function (p, i) { if (i) c.lineTo(X(p), Y(p)); else c.moveTo(X(p), Y(p)); });
-            if (s.kind === "area") c.closePath();
+            if (section || s.kind === "area") c.closePath();
             c.strokeStyle = c.fillStyle = s.color;
-            if (s.kind !== "line") { c.globalAlpha = 0.18; c.fill(); c.globalAlpha = 1; }
-            c.lineWidth = index === sketch.selectedShape ? 5 : 3;
-            c.setLineDash(s.dashed ? [10, 8] : []);
+            if (s.kind !== "line") { c.globalAlpha = section ? 0.1 : 0.18; c.fill(); c.globalAlpha = 1; }
+            // Grenze eines Abschnitts: breite Strichpunktlinie auf weissem Grund.
+            if (section) { c.strokeStyle = "rgba(255,255,255,.9)"; c.lineWidth = 9; c.stroke(); c.strokeStyle = s.color; }
+            c.lineWidth = (index === sketch.selectedShape ? 5 : 3) + (section ? 2 : 0);
+            c.setLineDash(section ? [18, 10, 1, 10] : s.dashed ? [10, 8] : []);
             c.stroke();
             c.setLineDash([]);
             if (index === sketch.selectedShape) s.points.forEach(function (p) {
@@ -252,6 +273,7 @@ window.commandMap = (function () {
         });
         // Beschriftung ueber allen Zeichnungen: Linie in der Mitte, Flaeche im Schwerpunkt der Ecken.
         sketch.shapes.forEach(function (s) {
+            if (s.kind === "section") { plate(s); return; }
             if (!s.label) return;
             var n = s.points.length, at = { x: 0, y: 0 };
             if (s.kind === "line") {

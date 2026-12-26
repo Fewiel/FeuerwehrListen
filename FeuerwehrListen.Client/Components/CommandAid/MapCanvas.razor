@@ -46,7 +46,7 @@
         public Sketch? Sketch { get; init; }
     }
     public sealed record Symbol(double X, double Y, string Name, string Top, string Bottom);
-    public sealed record Shape(string Kind, IEnumerable<MapPoint> Points, int Radius, string Color, bool Dashed, string Label);
+    public sealed record Shape(string Kind, IEnumerable<MapPoint> Points, int Radius, string Color, bool Dashed, string Label, string Leader);
     /// <param name="SelectedSymbol">Index des gewaehlten Zeichens, -1 = keins. Gewaehltes laesst sich ziehen.</param>
     public sealed record Sketch(IEnumerable<Symbol> Symbols, IEnumerable<Shape> Shapes, int SelectedSymbol, int SelectedShape);
 
