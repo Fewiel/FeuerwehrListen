@@ -13,7 +13,7 @@
     var shuttle = route is null ? null : input.Calculate(route.Meters);
 
     <div class="ca-noprint mb-2"><MapButtons Title="@Status(input, plan)" Options="TapTitles" Chosen="TapSets(input) is { } tap ? (int)tap : -1" OnChoose="i => _tapSets = (Tap)i" /></div>
-    <MapCanvas @ref="_canvas" Map="Map" OnTap="TapAsync" OnReady="ShowRouteAsync" Content="Content(input, route)" />
+    <MapCanvas @ref="_canvas" Map="Map" OffersCritical="false" OnTap="TapAsync" OnReady="ShowRouteAsync" Content="Content(input, route)" />
     <p class="d-none d-print-block">W Entnahmestelle, Ü Übergabestelle, blau Hinweg, grün Rückweg, orange Begegnung. Stand: @Notes.Now.ToString("dd.MM.yyyy, HH:mm") Uhr.</p>
     @if (_failed)
     {

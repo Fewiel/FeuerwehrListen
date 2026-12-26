@@ -10,7 +10,7 @@
     var plan = Plan(relay);
 
     <div class="ca-noprint mb-2"><MapButtons Title="Tippen setzt" Options="TapTitles" Chosen="(int)TapSets(relay)" OnChoose="i => _tapSets = (Tap)i" /></div>
-    <MapCanvas @ref="_canvas" Map="Map" MoreSources="@Terrain.Source" OnTap="TapAsync" OnReady="ShowLineAsync" Content="Content(relay, plan)" />
+    <MapCanvas @ref="_canvas" Map="Map" OffersCritical="false" MoreSources="@Terrain.Source" OnTap="TapAsync" OnReady="ShowLineAsync" Content="Content(relay, plan)" />
 
     <div class="mt-3">
         @if (relay.Source is null) { <p class="ca-noprint">Tippe in der Karte auf die Wasserentnahme.</p> }

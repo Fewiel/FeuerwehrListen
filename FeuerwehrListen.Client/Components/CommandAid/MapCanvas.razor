@@ -119,6 +119,8 @@
     [Parameter] public bool DrawsPlaces { get; set; }
     /// <summary>Der Tipp gilt der Lage und nicht dem Ort darunter, z. B. beim Zeichnen.</summary>
     [Parameter] public bool IgnoresSites { get; set; }
+    /// <summary>false = ohne die Taste "Kritische Infrastruktur".</summary>
+    [Parameter] public bool OffersCritical { get; set; } = true;
     [Parameter] public RenderFragment? ChildContent { get; set; }
 
     private readonly string _id = "karte-" + Guid.NewGuid().ToString("N");
@@ -133,7 +135,7 @@
 
     private IEnumerable<CommandAidPlace> Sites => _critical.Where(p => HiddenKinds?.Contains(p.Kind!) != true);
 
-    protected override void OnInitialized() => _critical = Map.Infrastructure().ToList();
+    protected override void OnInitialized() => _critical = OffersCritical ? Map.Infrastructure().ToList() : new();
 
     protected override void OnParametersSet()
     {
