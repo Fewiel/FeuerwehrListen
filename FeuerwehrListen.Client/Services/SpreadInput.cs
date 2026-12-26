@@ -9,7 +9,8 @@ public sealed class SpreadInput
     public const string Prefix = "keule/";
     /// <summary>Mindestgefahrenbereich nach FwDV 500.</summary>
     public const int DefaultDanger = 50;
-    /// <summary>Platzhalter, bis der Wert aus der Stofftabelle eingetragen ist.</summary>
+    /// <summary>Vorschlag im Schrittzaehler, bis der Wert aus der Stofftabelle eingetragen ist.
+    /// Gezeichnet wird die Keule erst mit einem eingetragenen Wert.</summary>
     public const int DefaultDownwind = 500;
     /// <summary>Windstaerken, nach denen das Emergency Response Guidebook unterscheidet (Tabelle 3).</summary>
     public static readonly string[] Strengths = { "schwacher Wind (unter 10 km/h)", "mäßiger Wind (10 bis 20 km/h)", "starker Wind (über 20 km/h)" };
@@ -49,13 +50,18 @@ public sealed class SpreadInput
     public int Danger => (int?)Number("gefahr") ?? DefaultDanger;
     public Task ChangeDangerAsync(int by) => Set("gefahr", Math.Clamp(Danger + by, 10, 2000).ToString());
 
-    public int Downwind => (int?)Number("abstand") ?? DefaultDownwind;
+    /// <summary>Eingetragener Schutzabstand; null, solange niemand einen eingetragen hat.</summary>
+    public int? EnteredDownwind => (int?)Number("abstand");
+    public int Downwind => EnteredDownwind ?? DefaultDownwind;
     public Task ChangeDownwindAsync(int by) => Set("abstand", Math.Clamp(Downwind + by, 100, 11000).ToString());
 
     public int DrawnDanger => Danger * (Burst ? 2 : 1);
 
-    /// <summary>null, solange Einsatzstelle oder Windrichtung fehlen.</summary>
-    public SpreadPlume? Plume => Source is { } source && Wind is { } wind ? new SpreadPlume(source, wind, DrawnDanger, Downwind * (Burst ? 2 : 1)) : null;
+    /// <summary>null, solange Einsatzstelle, Windrichtung oder Schutzabstand fehlen. Der
+    /// Schutzabstand kommt aus der Stofftabelle - ohne ihn gibt es keine Keule, sonst saehe ein
+    /// Vorschlagswert wie eine Abschaetzung fuer diesen Stoff aus.</summary>
+    public SpreadPlume? Plume => Source is { } source && Wind is { } wind && EnteredDownwind is { } downwind
+        ? new SpreadPlume(source, wind, DrawnDanger, downwind * (Burst ? 2 : 1)) : null;
 
     /// <summary>Spalte, in der die Abstaende in der Stofftabelle stehen.</summary>
     public string TableColumn => $"{(Large ? "große Menge" : "kleine Menge")}, {(Night ? "Nacht" : "Tag")}" + (Large && Strength is { } s ? $", {Strengths[s]}" : "");

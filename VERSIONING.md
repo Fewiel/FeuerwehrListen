@@ -76,9 +76,11 @@ Beim Erhöhen von MAJOR/MINOR wird der rechte Teil auf 0 gesetzt.
 * **3.19.0** – Führungshilfen: eigene Karte ohne Kartendienst mit Orten, möglichen Bereitstellungs- und
   Betreuungsräumen, Windvorhersage des DWD und grober Abschätzung der Gefahrstoffausbreitung, druckbar
 * **3.19.1** – Führungshilfen: Kräfteansatz in Gruppen direkt in der Uhr der Menschenrettung
-* **3.19.2** – Führungshilfen: lange Seitentitel brechen auf dem Handy um
+* **3.19.2** – Führungshilfen: Keule erst mit eingetragenem Schutzabstand, Lageübersicht zeigt jede
+  Checkliste samt Textfeld, Telefonnummern mit „(0)“ wählen richtig, Auswahlfelder der Karte passen
+  aufs Handy; alte Sitzungen bleiben beim Umstellen der Passwort-Hashes angemeldet
 * **3.20.0** – Führungshilfen: Versorgungsrechner nach eigenen Richtwerten und Suchfeld über viele Einträge
-  (z. B. Kurzwahlen der Rufgruppen je Kreis)
+  (z. B. Kurzwahlen der Rufgruppen je Kreis), lange Seitentitel brechen auf dem Handy um
 * **3.21.0** – Führungshilfen: Karten des Graslandfeuerindex vom Deutschen Wetterdienst
 * **3.22.0** – Führungshilfen: Lagedarstellung nach dem Vorbild von LAGEskizze: taktische Zeichen und Zeichnungen auf
   der Karte, mehrere Lagen, Export/Import und Druck

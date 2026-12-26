@@ -211,4 +211,12 @@ public class CommandAidTests
         public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
         public IFileProvider WebRootFileProvider { get; set; } = new NullFileProvider();
     }
+
+    [TestCase("+49 (0) 2543 1234", "+4925431234")]
+    [TestCase("+49 2543 1234", "+4925431234")]
+    [TestCase("(02543) 1234", "025431234")]
+    [TestCase("112", "112")]
+    [TestCase("0 25 43 / 12-34", "025431234")]
+    public void Telefonnummer_wird_waehlbar(string text, string dialled) =>
+        Assert.That(PhoneNumber.Dial(text), Is.EqualTo(dialled));
 }

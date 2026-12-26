@@ -40,7 +40,9 @@ public sealed class SituationReport
         _notes = notes;
         _now = notes.Now;
         Title = page.Title;
-        Sections = ForPage(page).DistinctBy(s => s.Title).ToList();
+        // Nur WIRKLICH gleiche Abschnitte zusammenfassen (dasselbe Werkzeug ueber mehrere Wege).
+        // Zwei Checklisten ohne eigenen Titel heissen beide "Checkpunkte", sind aber verschieden.
+        Sections = ForPage(page).DistinctBy(s => (s.Title, string.Join("\u001e", s.Lines.Select(l => l.Label + "\u001f" + string.Join("\u001f", l.Items))))).ToList();
     }
 
     private IEnumerable<ReportSection> ForPage(CommandAidPage page)
@@ -61,7 +63,8 @@ public sealed class SituationReport
         switch (block.Type)
         {
             case CommandAidBlock.Checklist:
-                yield return new(block.List!.Title ?? "Checkpunkte", DoneAndOpen(block.List).Concat(SubLines(block.List)).ToList());
+                yield return new(block.List!.Title ?? "Checkpunkte",
+                    DoneAndOpen(block.List).Concat(SubLines(block.List)).Concat(FreeTextLine(block.List)).ToList());
                 foreach (var target in block.List.Points.Select(p => _content.Page(p.Page)).OfType<CommandAidPage>())
                     if (target.Blocks.FirstOrDefault(b => b.Type == CommandAidBlock.Deadline) is { } d) yield return Message(target, d);
                 break;
@@ -105,10 +108,17 @@ public sealed class SituationReport
             {
                 foreach (var line in DoneAndOpen(sub, title + ": ")) yield return line;
             }
-            var text = _notes[ChecklistState.FreeTextKey(sub)].Trim();
-            if (sub.FreeText != null && text.Length > 0) yield return new($"{title}: {sub.FreeText}", text + Stamp(ChecklistState.FreeTextKey(sub)));
+            foreach (var line in FreeTextLine(sub)) yield return line with { Label = $"{title}: {line.Label}" };
             foreach (var line in SubLines(sub)) yield return line;
         }
+    }
+
+    /// <summary>Das Textfeld unter den Punkten, wenn etwas darin steht.</summary>
+    private IEnumerable<ReportLine> FreeTextLine(CommandAidChecklist list)
+    {
+        var text = _notes[ChecklistState.FreeTextKey(list)].Trim();
+        if (list.FreeText != null && text.Length > 0)
+            yield return new(list.FreeText, text + Stamp(ChecklistState.FreeTextKey(list)));
     }
 
     private List<ReportLine> DoneAndOpen(CommandAidChecklist list, string prefix = "")

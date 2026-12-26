@@ -108,6 +108,27 @@ public class OperationToolsTests
     }
 
     [Test]
+    public async Task Zwei_Checklisten_ohne_Titel_stehen_beide_im_Bericht_samt_Textfeld()
+    {
+        var erste = new CommandAidChecklist { Id = "l1", FreeText = "Bemerkung", Points = { new() { Text = "eins" } } };
+        var zweite = new CommandAidChecklist { Id = "l2", Points = { new() { Text = "zwei" } } };
+        var page = new CommandAidPage
+        {
+            Id = "a", Title = "Einsatz",
+            Blocks = { new() { Type = CommandAidBlock.Checklist, List = erste }, new() { Type = CommandAidBlock.Checklist, List = zweite } }
+        };
+        var content = new CommandAidContent { Pages = { page } };
+        await ChecklistState.AdvanceAsync(_notes, zweite, zweite.Points[0]);
+        await _notes.SetAsync(ChecklistState.FreeTextKey(erste), "Wasser aus Teich");
+
+        var sections = new SituationReport(content, page, _notes).Sections;
+        Assert.That(sections.Count, Is.EqualTo(2));
+        Assert.That(sections[0].Lines.Single(l => l.Label == "Bemerkung").Items[0], Does.StartWith("Wasser aus Teich"));
+        Assert.That(sections[0].Lines.Single(l => l.Label == "Erledigt").Items, Is.EqualTo(new[] { "nichts" }));
+        Assert.That(sections[1].Lines.Single(l => l.Label == "Erledigt").Items[0], Does.StartWith("zwei"));
+    }
+
+    [Test]
     public async Task Kraefteansatz_steht_im_Bericht_bei_der_Uhr()
     {
         var page = new CommandAidPage
