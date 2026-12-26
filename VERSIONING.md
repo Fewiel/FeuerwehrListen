@@ -103,3 +103,4 @@ Beim Erhöhen von MAJOR/MINOR wird der rechte Teil auf 0 gesetzt.
 * **3.32.2** – Führungshilfen: Einsatzstelle lässt sich auch auf kritische Infrastruktur setzen, Ausdruck zum
   Pendelverkehr nennt das vorbelegte Tempo richtig, nicht speicherbare Lage bleibt beim Reiterwechsel erhalten,
   Import prüft Wege- und Höhendatei, alte Pegelwerte sind gekennzeichnet
+* **3.32.3** – Führungshilfen: „Alle ausblenden“ steht unter der Karte neben „Kritische Infrastruktur“
