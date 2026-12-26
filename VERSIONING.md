@@ -104,3 +104,4 @@ Beim Erhöhen von MAJOR/MINOR wird der rechte Teil auf 0 gesetzt.
   Pendelverkehr nennt das vorbelegte Tempo richtig, nicht speicherbare Lage bleibt beim Reiterwechsel erhalten,
   Import prüft Wege- und Höhendatei, alte Pegelwerte sind gekennzeichnet
 * **3.32.3** – Führungshilfen: „Alle ausblenden“ steht unter der Karte neben „Kritische Infrastruktur“
+* **3.32.4** – Führungshilfen: Tasten unter der Karte brechen auf schmalen Handys um, statt über den Rand zu ragen
