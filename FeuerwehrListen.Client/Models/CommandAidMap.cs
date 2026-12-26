@@ -20,6 +20,35 @@ public sealed class CommandAidMap
     public List<CommandAidPlace> Staging { get; set; } = new();
     /// <summary>Moegliche Betreuungsraeume.</summary>
     public List<CommandAidPlace> Care { get; set; } = new();
+    /// <summary>Oertliche Fahrzeuge fuer die Lagedarstellung.</summary>
+    public List<CommandAidVehicle> Vehicles { get; set; } = new();
+}
+
+public sealed class CommandAidVehicle
+{
+    /// <summary>Wird die Beschriftung unter dem Zeichen, so lang wie das Feld dort.</summary>
+    public const int MaxName = 40;
+
+    public string Name { get; set; } = "";
+    /// <summary>Name aus taktische-zeichen.json.</summary>
+    public string Sign { get; set; } = "";
+    /// <summary>Standort oder Einheit, wird mit durchsucht.</summary>
+    public string? Info { get; set; }
+
+    /// <summary>
+    /// Alle Woerter muessen in Name oder Info vorkommen: "sued hlf20" findet "Süddorf 01 HLF 20".
+    /// Fahrzeuge, deren Name so beginnt, stehen vorn.
+    /// </summary>
+    public static List<CommandAidVehicle> Search(IEnumerable<CommandAidVehicle> vehicles, string typed)
+    {
+        var words = typed.Split(new[] { ' ', '-', '/', ',' }, StringSplitOptions.RemoveEmptyEntries).Select(Plain).Where(w => w.Length > 0).ToArray();
+        if (words.Length == 0) return new();
+        return vehicles.Where(v => Plain(v.Name + v.Info) is var text && words.All(text.Contains))
+            .OrderBy(v => Plain(v.Name).StartsWith(words[0], StringComparison.Ordinal) ? 0 : 1).ToList();
+    }
+
+    private static string Plain(string text) => new(text.ToLowerInvariant().Replace("ä", "ae").Replace("ö", "oe").Replace("ü", "ue").Replace("ß", "ss")
+        .Where(char.IsLetterOrDigit).ToArray());
 }
 
 public sealed class CommandAidPlaceKind

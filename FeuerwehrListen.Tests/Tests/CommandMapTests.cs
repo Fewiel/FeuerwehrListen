@@ -18,6 +18,8 @@ public class CommandMapTests
         Staging = { Area("fern", 400), Area("nah", 105), Area("zu weit", 600), Area("Schule", 0) }
     };
 
+    private static readonly HashSet<string> Signs = new() { "FW_HLF20" };
+
     private static CommandAidPlace Area(string name, double metersNorth) => new() { Name = name, Lat = 52 + metersNorth / 111250, Lon = 7 };
 
     [Test]
@@ -94,16 +96,32 @@ public class CommandMapTests
     {
         var content = new CommandAidContent { Format = 1, Title = "T", Start = { "karte" }, Pages = { new() { Id = "karte", Title = "Karte", Tool = CommandAidPage.ToolMap } } };
         var files = new HashSet<string> { "karte.bin" };
-        Assert.That(CommandAidValidator.Check(content, files).Single(), Does.Contain("„map“"));
+        Assert.That(CommandAidValidator.Check(content, files, Signs).Single(), Does.Contain("„map“"));
 
         content.Map = Map;
-        Assert.That(CommandAidValidator.Check(content, files), Is.Empty);
+        Assert.That(CommandAidValidator.Check(content, files, Signs), Is.Empty);
 
-        content.Map = new() { File = "karte.bin", Name = "M", Lat = 52, Lon = 7, WeatherStation = "../x", Places = { new() { Kind = "x", Name = "Y", Lat = 1, Lon = 1 } } };
-        var errors = string.Join(" ", CommandAidValidator.Check(content, files));
+        content.Map = new() { File = "karte.bin", Name = "M", Lat = 52, Lon = 7, WeatherStation = "../x", Places = { new() { Kind = "x", Name = "Y", Lat = 1, Lon = 1 } },
+            Vehicles = { new() { Name = "Musterstadt 01 HLF20 01", Sign = "FW_HLF20" }, new() { Name = "Musterstadt 02 MTF 01", Sign = "MTF" }, new() { Name = new string('x', 41), Sign = "FW_HLF20" } } };
+        var errors = string.Join(" ", CommandAidValidator.Check(content, files, Signs));
         Assert.That(errors, Does.Contain("source"));
         Assert.That(errors, Does.Contain("../x"));
         Assert.That(errors, Does.Contain("Ortsart „x“"));
+        Assert.That(errors, Does.Contain("„MTF“ von „Musterstadt 02 MTF 01“"));
+        Assert.That(errors, Does.Contain("höchstens 40 Zeichen"));
+        Assert.That(errors, Does.Not.Contain("„Musterstadt 01 HLF20 01“"));
+    }
+
+    [TestCase("hlf 20", new[] { "Aldorf 01 HLF20 01", "Süddorf 02 HLF20 01" })]
+    [TestCase("sued hlf20", new[] { "Süddorf 02 HLF20 01" })]
+    [TestCase("SÜDDORF", new[] { "Süddorf 02 HLF20 01", "Aldorf 01 MTF 01" })]
+    [TestCase("02-HLF20-01", new[] { "Süddorf 02 HLF20 01" })]
+    [TestCase("drehleiter", new string[0])]
+    [TestCase(" - ", new string[0])]
+    public void Oertliche_Fahrzeuge_werden_ueber_Name_und_Standort_gefunden(string typed, string[] names)
+    {
+        var vehicles = new CommandAidVehicle[] { new() { Name = "Aldorf 01 HLF20 01" }, new() { Name = "Aldorf 01 MTF 01", Info = "steht in Süddorf" }, new() { Name = "Süddorf 02 HLF20 01" } };
+        Assert.That(CommandAidVehicle.Search(vehicles, typed).Select(v => v.Name), Is.EqualTo(names));
     }
 
     private sealed class NoBrowser : IJSRuntime

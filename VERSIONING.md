@@ -89,3 +89,4 @@ Beim Erhöhen von MAJOR/MINOR wird der rechte Teil auf 0 gesetzt.
 * **3.22.3** – Führungshilfen: Druck der Lagedarstellung zeigt nur die Karte
 * **3.23.0** – Führungshilfen: Pegelstände aus dem Hochwasserportal NRW
 * **3.24.0** – Führungshilfen: aktueller und nächster EFD oben im Hauptmenü, bei jedem Öffnen frisch aus dem Dienstplan
+* **3.25.0** – Führungshilfen: örtliche Fahrzeuge in der Lagedarstellung mit eigenem Suchfeld

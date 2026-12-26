@@ -38,8 +38,8 @@ public static class CommandAidValidator
         }
     }
 
-    /// <summary>Alle Fehler im Klartext; leer = in Ordnung. <paramref name="files"/>: Dateien des Pakets.</summary>
-    public static List<string> Check(CommandAidContent content, IReadOnlySet<string> files)
+    /// <summary>Alle Fehler im Klartext; leer = in Ordnung. <paramref name="files"/>: Dateien des Pakets, <paramref name="signs"/>: Namen der taktischen Zeichen.</summary>
+    public static List<string> Check(CommandAidContent content, IReadOnlySet<string> files, IReadOnlySet<string> signs)
     {
         var errors = new List<string>();
         if (content.Format != CurrentFormat) errors.Add($"„format“ muss {CurrentFormat} sein.");
@@ -74,11 +74,11 @@ public static class CommandAidValidator
         if (content.Supply is { } s && (s.Liters <= 0 || s.LitersHours < 1 || s.ColdAfter < 1 || s.WarmAfter < 1 || s.ReliefAfter < 1 || s.AreaFrom < 0 || s.AreaTo < s.AreaFrom))
             errors.Add("supply: „liters“, „litersHours“, „coldAfter“, „warmAfter“ und „reliefAfter“ müssen größer als 0 sein, „areaTo“ mindestens „areaFrom“.");
         if (content.Supply != null && content.Supply.Units.Any(u => u.People < 1 || string.IsNullOrWhiteSpace(u.Name))) errors.Add("supply: Jede Einheit braucht „people“ und „name“.");
-        if (content.Map != null) CheckMap(content.Map, errors, File);
+        if (content.Map != null) CheckMap(content.Map, errors, File, signs);
         return errors;
     }
 
-    private static void CheckMap(CommandAidMap map, List<string> errors, Action<string, string> file)
+    private static void CheckMap(CommandAidMap map, List<string> errors, Action<string, string> file, IReadOnlySet<string> signs)
     {
         const string where = "Karte";
         file(where, map.File);
@@ -98,6 +98,11 @@ public static class CommandAidValidator
         foreach (var place in map.Places.Where(p => !kinds.Contains(p.Kind ?? ""))) errors.Add($"{where}: Die Ortsart „{place.Kind}“ von „{place.Name}“ gibt es nicht.");
         foreach (var place in map.Places.Concat(map.Staging).Concat(map.Care).Where(p => string.IsNullOrWhiteSpace(p.Name) || !IsPosition(p.Lat, p.Lon)))
             errors.Add($"{where}: Der Ort „{place.Name}“ hat keinen Namen oder keine gültige Lage.");
+        foreach (var vehicle in map.Vehicles)
+        {
+            if (string.IsNullOrWhiteSpace(vehicle.Name) || vehicle.Name.Length > CommandAidVehicle.MaxName) errors.Add($"{where}: Das Fahrzeug „{vehicle.Name}“ braucht einen Namen mit höchstens {CommandAidVehicle.MaxName} Zeichen.");
+            if (!signs.Contains(vehicle.Sign)) errors.Add($"{where}: Das Zeichen „{vehicle.Sign}“ von „{vehicle.Name}“ gibt es nicht (siehe taktische-zeichen.json).");
+        }
     }
 
     private static bool IsPosition(double lat, double lon) => lat is > -85 and < 85 and not 0 && lon is >= -180 and <= 180;

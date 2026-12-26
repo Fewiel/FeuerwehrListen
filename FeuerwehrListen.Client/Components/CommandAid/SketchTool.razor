@@ -16,13 +16,13 @@ else
     <SketchFiles OnOpened="OpenedAsync" SignNames="_titles.Keys.ToHashSet()" />
     <SketchHeader Sketch="Sketch" OnChanged="SaveAsync" />
 
-    @if (_picking) { <SketchSignPicker Groups="_groups" OnPick="Pick" OnClose="() => _picking = false" /> }
+    @if (_picking) { <SketchSignPicker Groups="_groups" Vehicles="Map.Vehicles" OnPick="name => Pick(name)" OnPickVehicle="v => Pick(v.Sign, v.Name)" OnClose="() => _picking = false" /> }
     <div class="ca-noprint mb-2" role="status">
         @if (_placing is { } placing)
         {
             <div class="ca-panel mb-0 py-2 d-flex align-items-center flex-wrap" style="gap:12px;">
                 <img src="@_urls[placing]" alt="" width="56" height="38" />
-                <div style="flex:1;min-width:140px;">Tippe auf die Karte, um „@_titles[placing]“ zu setzen.</div>
+                <div style="flex:1;min-width:140px;">Tippe auf die Karte, um „@(_label.Length > 0 ? _label : _titles[placing])“ zu setzen.</div>
                 <button class="btn btn-outline-secondary" style="min-height:44px;" @onclick="Cancel">Abbrechen</button>
             </div>
         }
@@ -106,6 +106,8 @@ else
     private bool _picking;
     /// <summary>Zeichen, das der naechste Tipp auf die Karte setzt.</summary>
     private string? _placing;
+    /// <summary>Beschriftung dazu, bei oertlichen Fahrzeugen der Name.</summary>
+    private string _label = "";
     private SketchShape? _draft;
     /// <summary>SketchSymbol oder SketchShape.</summary>
     private object? _selected;
@@ -133,10 +135,11 @@ else
 
     private Task SaveAsync() => Sketches.SaveAsync();
 
-    private void Pick(string name)
+    private void Pick(string name, string label = "")
     {
         _picking = false;
         _placing = name;
+        _label = label;
     }
 
     private void Draw(string kind)
@@ -152,7 +155,7 @@ else
         var (lat, lon) = MapGeometry.Position(Map, tap.At);
         if (_placing != null)
         {
-            var symbol = new SketchSymbol { Name = _placing, Lat = lat, Lon = lon };
+            var symbol = new SketchSymbol { Name = _placing, Lat = lat, Lon = lon, Bottom = _label };
             Sketch.Symbols.Add(symbol);
             _placing = null;
             _selected = symbol;

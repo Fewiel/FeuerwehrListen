@@ -66,7 +66,7 @@ public class CommandAidTests
 
     [Test]
     public void Beispiel_ist_gueltig() =>
-        Assert.That(CommandAidValidator.Check(CommandAidValidator.Parse(_store.ExampleJson()), new HashSet<string>()), Is.Empty);
+        Assert.That(CommandAidValidator.Check(CommandAidValidator.Parse(_store.ExampleJson()), new HashSet<string>(), new HashSet<string>()), Is.Empty);
 
     [TestCase("""{ "format": 1, "title": "T", "start": ["fehlt"] }""", "fehlt")]
     [TestCase("""{ "format": 1, "title": "T", "start": ["a"], "pages": [ { "id": "a", "title": "A", "blocks": [ { "type": "websites", "rows": [ { "label": "x", "url": "javascript:alert(1)" } ] } ] } ] }""", "javascript")]
@@ -74,7 +74,7 @@ public class CommandAidTests
     [TestCase("""{ "format": 1, "title": "T", "start": ["a"], "pages": [ { "id": "a", "title": "A", "blocks": [ { "type": "tabelle" } ] } ] }""", "tabelle")]
     [TestCase("""{ "format": 1, "title": "T", "start": ["a"], "pages": [ { "id": "a", "title": "A", "blocks": [ { "type": "checklist", "list": { "id": "l", "points": [ { "text": "P" }, { "text": "P" } ] } } ] } ] }""", "doppelt")]
     public void Fehler_nennt_die_Stelle(string json, string expected) =>
-        Assert.That(CommandAidValidator.Check(CommandAidValidator.Parse(json), new HashSet<string>()), Has.Some.Contains(expected));
+        Assert.That(CommandAidValidator.Check(CommandAidValidator.Parse(json), new HashSet<string>(), new HashSet<string>()), Has.Some.Contains(expected));
 
     [TestCase("{ kaputt")]
     [TestCase("""{ "titel": "Tippfehler" }""")]

@@ -1,43 +1,70 @@
 @using FeuerwehrListen.Client.Models
 
-@* Auswahl eines taktischen Zeichens nach Gruppe oder Suchwort. *@
+@* Auswahl eines taktischen Zeichens nach Gruppe oder Suchwort; oertliche Fahrzeuge erscheinen nur ueber ihre eigene Suche. *@
 <div class="ca-panel ca-noprint">
     <div class="d-flex align-items-end mb-2" style="gap:8px;">
         <div style="flex:1;">
             <label class="form-label mb-1" for="ca-sign">Zeichen suchen</label>
-            <input id="ca-sign" class="form-control form-control-lg" autocomplete="off" spellcheck="false" @bind="_typed" @bind:event="oninput" />
+            <input id="ca-sign" class="form-control form-control-lg" autocomplete="off" spellcheck="false" @bind="_typed" @bind:event="oninput" @bind:after="@(() => _vehicle = "")" />
         </div>
         <button class="btn btn-outline-secondary" style="min-height:48px;" @onclick="OnClose">Schließen</button>
     </div>
-    @if (string.IsNullOrWhiteSpace(_typed))
+    @if (Vehicles.Count > 0)
     {
-        <div class="d-flex flex-wrap mb-2" style="gap:6px;">
-            @foreach (var group in Groups)
+        <label class="form-label mb-1" for="ca-vehicle">Örtliche Fahrzeuge suchen</label>
+        <input id="ca-vehicle" class="form-control form-control-lg mb-2" autocomplete="off" spellcheck="false" placeholder="Ort und Fahrzeug" @bind="_vehicle" @bind:event="oninput" @bind:after="@(() => _typed = "")" />
+    }
+    @if (!string.IsNullOrWhiteSpace(_vehicle))
+    {
+        var hits = CommandAidVehicle.Search(Vehicles, _vehicle);
+        <div class="ca-vehicles" role="group" aria-label="Gefundene Fahrzeuge">
+            @foreach (var vehicle in hits)
             {
-                <button class="btn @(group == Group ? "btn-primary" : "btn-outline-primary")" style="min-height:44px;" aria-pressed="@(group == Group ? "true" : "false")" @onclick="() => _group = group">@group.Title</button>
+                <button type="button" @onclick="() => OnPickVehicle.InvokeAsync(vehicle)">
+                    <img src="@Groups.SelectMany(g => g.Signs).First(s => s.Name == vehicle.Sign).Url" alt="" width="56" height="38" />
+                    <span><span class="fw-semibold d-block">@vehicle.Name</span>@vehicle.Info</span>
+                </button>
             }
         </div>
+        if (hits.Count == 0) { <p class="text-muted mb-0">Kein Fahrzeug gefunden.</p> }
     }
-    <div class="ca-signs">
-        @foreach (var sign in Found)
+    else
+    {
+        @if (string.IsNullOrWhiteSpace(_typed))
         {
-            <button type="button" @key="sign.Name" @onclick="() => OnPick.InvokeAsync(sign.Name)"><img src="@sign.Url" alt="" width="74" height="50" />@sign.Title</button>
+            <div class="d-flex flex-wrap mb-2" style="gap:6px;">
+                @foreach (var group in Groups)
+                {
+                    <button class="btn @(group == Group ? "btn-primary" : "btn-outline-primary")" style="min-height:44px;" aria-pressed="@(group == Group ? "true" : "false")" @onclick="() => _group = group">@group.Title</button>
+                }
+            </div>
         }
-    </div>
-    @if (Found.Count == 0) { <p class="text-muted mb-0">Kein Zeichen gefunden.</p> }
+        <div class="ca-signs">
+            @foreach (var sign in Found)
+            {
+                <button type="button" @key="sign.Name" @onclick="() => OnPick.InvokeAsync(sign.Name)"><img src="@sign.Url" alt="" width="74" height="50" />@sign.Title</button>
+            }
+        </div>
+        @if (Found.Count == 0) { <p class="text-muted mb-0">Kein Zeichen gefunden.</p> }
+    }
 </div>
 
 <style>
+    .ca-vehicles { max-height: 46vh; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+    .ca-vehicles button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; margin-bottom: 6px; padding: 6px 10px; text-align: left; background: #fff; border: 1px solid #E5E1DB; border-radius: 8px; overflow-wrap: anywhere; }
     .ca-signs { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; max-height: 46vh; overflow-y: auto; -webkit-overflow-scrolling: touch; }
     .ca-signs button { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 2px; background: #fff; border: 1px solid #E5E1DB; border-radius: 8px; font-size: .8rem; line-height: 1.2; overflow-wrap: anywhere; hyphens: auto; -webkit-hyphens: auto; }
 </style>
 
 @code {
     [Parameter, EditorRequired] public List<TacticalSignGroup> Groups { get; set; } = default!;
+    [Parameter, EditorRequired] public List<CommandAidVehicle> Vehicles { get; set; } = default!;
+    [Parameter] public EventCallback<CommandAidVehicle> OnPickVehicle { get; set; }
     [Parameter] public EventCallback<string> OnPick { get; set; }
     [Parameter] public EventCallback OnClose { get; set; }
 
     private string _typed = "";
+    private string _vehicle = "";
     private TacticalSignGroup? _group;
 
     private TacticalSignGroup Group => _group ?? Groups[0];

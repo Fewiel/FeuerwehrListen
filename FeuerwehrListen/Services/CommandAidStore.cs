@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using System.Text;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using FeuerwehrListen.Client.Models;
 
@@ -28,6 +29,7 @@ public sealed class CommandAidStore
 
     private readonly string _dir;
     private readonly string _examplePath;
+    private readonly string _signsPath;
     private readonly ILogger<CommandAidStore> _logger;
     private readonly SemaphoreSlim _lock = new(1, 1);
     private volatile string? _json;
@@ -36,6 +38,7 @@ public sealed class CommandAidStore
     {
         _dir = Path.Combine(data.Root, "fuehrungshilfen");
         _examplePath = Path.Combine(env.ContentRootPath, "Resources", "fuehrungshilfen-beispiel.json");
+        _signsPath = Path.Combine(env.WebRootPath, "taktische-zeichen.json");
         _logger = logger;
         var file = Path.Combine(_dir, ContentFile);
         if (File.Exists(file)) _json = File.ReadAllText(file);
@@ -47,6 +50,13 @@ public sealed class CommandAidStore
     public string? Json => _json;
 
     public string ExampleJson() => File.ReadAllText(_examplePath);
+
+    private async Task<HashSet<string>> SignNamesAsync()
+    {
+        await using var file = File.OpenRead(_signsPath);
+        var groups = await JsonSerializer.DeserializeAsync<List<TacticalSignGroup>>(file, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        return groups!.SelectMany(g => g.Signs).Select(s => s.Name).ToHashSet();
+    }
 
     /// <summary>Pfad und Inhaltstyp einer Datei des Pakets; null, wenn es sie nicht gibt.</summary>
     public (string Path, string Type)? Find(string name)
@@ -78,7 +88,7 @@ public sealed class CommandAidStore
             var json = await File.ReadAllTextAsync(Path.Combine(temp, ContentFile), Encoding.UTF8);
             var content = CommandAidValidator.Parse(json);
             var files = Directory.GetFiles(temp).Select(f => Path.GetFileName(f)!).Where(f => f != ContentFile).ToHashSet();
-            var errors = CommandAidValidator.Check(content, files);
+            var errors = CommandAidValidator.Check(content, files, content.Map is { Vehicles.Count: > 0 } ? await SignNamesAsync() : new HashSet<string>());
             if (errors.Count > 0)
                 return (false, string.Join(" ", errors.Take(5)) + (errors.Count > 5 ? $" … und {errors.Count - 5} weitere Fehler." : ""));
             if (content.Map != null && !IsMap(Path.Combine(temp, content.Map.File)))

@@ -125,7 +125,8 @@ nennt der Rechner die kleinste ausreichende Einheit.
   "kinds":   [ { "id": "schule", "title": "Schulen", "letter": "S", "color": "#7A4B00" } ],
   "places":  [ { "kind": "schule", "name": "Grundschule", "info": "Schulweg 1", "lat": 51.951, "lon": 7.352 } ],
   "staging": [ { "name": "Festplatz", "info": "ca. 2.000 m²", "lat": 51.953, "lon": 7.349 } ],
-  "care":    [ { "name": "Sporthalle", "info": "Schulweg 3", "lat": 51.952, "lon": 7.351 } ]
+  "care":    [ { "name": "Sporthalle", "info": "Schulweg 3", "lat": 51.952, "lon": 7.351 } ],
+  "vehicles": [ { "name": "Musterstadt 01 HLF20 01", "sign": "FW_HLF20", "info": "Löschzug Mitte" } ]
 }
 ```
 
@@ -154,6 +155,11 @@ Wetterdienstes sind frei nutzbar, solange die Quelle genannt wird. Im Quellcode 
 Reiter der Karte: taktische Zeichen und Zeichnungen (Linie, Fläche, Kreis), nach dem Vorbild von
 [LAGEskizze](https://github.com/eftas/LAGEskizze). Zeichen lassen sich setzen, ziehen, oben und unten beschriften und
 kommentieren. Zusätzliche Angaben im Inhaltspaket braucht sie nicht.
+
+Wer möchte, hinterlegt in `vehicles` **örtliche Fahrzeuge**: `name` (höchstens 40 Zeichen, wird die Beschriftung unter
+dem Zeichen), `sign` (Name aus `wwwroot/taktische-zeichen.json`) und `info` (Standort, wird mit durchsucht). Sie
+erscheinen nur über das Suchfeld „Örtliche Fahrzeuge suchen“, nicht in den Zeichengruppen; ohne `vehicles` fehlt das
+Feld. In einer gespeicherten oder exportierten Lage sind sie gewöhnliche, beschriftete Zeichen.
 
 * Mehrere Lagen bleiben **im Browser des Geräts** (localStorage, Schlüssel `fw-lagen`). „Neuer Einsatz“ löscht sie
   nicht; das geht je Lage auf der Seite selbst.
