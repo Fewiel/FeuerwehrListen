@@ -42,15 +42,22 @@
     public sealed record Overlay(IEnumerable<Marker> Places, Marker? Selected, int Radius, IEnumerable<Numbered> Staging, IEnumerable<Numbered> Care,
         IEnumerable<MapPoint>? Plume, MapPoint? Source, int Danger, IEnumerable<MapPoint> Hit)
     {
+        public static readonly Overlay Empty = new(Array.Empty<Marker>(), null, 0, Array.Empty<Numbered>(), Array.Empty<Numbered>(), null, null, 0, Array.Empty<MapPoint>());
+
         /// <summary>Lagedarstellung; ist sie gesetzt, wird nur sie gezeichnet.</summary>
         public Sketch? Sketch { get; init; }
         /// <summary>Wassertiefen unter der Schrift der Karte.</summary>
         public Rain? Rain { get; init; }
         /// <summary>Schlauchleitung mit ihren Pumpen.</summary>
         public Relay? Relay { get; init; }
+        /// <summary>Strecke des Pendelverkehrs.</summary>
+        public Shuttle? Shuttle { get; init; }
     }
     /// <param name="Pumps">Standorte in der Reihenfolge des Wassers.</param>
     public sealed record Relay(IEnumerable<MapPoint> Course, IEnumerable<MapPoint> Pumps, IEnumerable<MapPoint> Between, MapPoint? Source, MapPoint? Target);
+    /// <param name="Out">Hinweg in Fahrtrichtung.</param>
+    /// <param name="Meeting">Abschnitte, auf denen sich Fahrzeuge begegnen.</param>
+    public sealed record Shuttle(IEnumerable<MapPoint> Out, IEnumerable<MapPoint> Back, IEnumerable<IEnumerable<MapPoint>> Meeting, MapPoint? Source, MapPoint? Target);
     /// <param name="Url">Anfang der Adresse, dahinter kommt "i_j.webp".</param>
     public sealed record RainTiles(string Url, int Edge, IEnumerable<int[]> Tiles);
     public sealed record Rain(RainTiles Detail, RainTiles Overview);
@@ -105,6 +112,14 @@
     public Task Moved(int index, double x, double y) => OnMove.InvokeAsync((index, new MapPoint(x, y)));
 
     public ValueTask FocusAsync(MapPoint at, int radius) => JS.InvokeVoidAsync("commandMap.focus", _id, at.X, at.Y, radius);
+
+    /// <summary>Zeigt alle Punkte auf einmal.</summary>
+    public Task ShowAsync(IReadOnlyCollection<MapPoint> points)
+    {
+        if (points.Count == 0) return Task.CompletedTask;
+        var (left, right, top, bottom) = (points.Min(p => p.X), points.Max(p => p.X), points.Min(p => p.Y), points.Max(p => p.Y));
+        return FocusAsync(new((left + right) / 2, (top + bottom) / 2), (int)Math.Max(300, Math.Max(right - left, bottom - top) / 2 * 1.15)).AsTask();
+    }
 
     /// <summary>Index der Farbe an der Stelle, <see cref="NoWater"/>, <see cref="NoTile"/> oder -3, wenn die Kachel nicht ladbar ist.</summary>
     public ValueTask<int> RainDepthAsync(RainTiles tiles, MapPoint at, IEnumerable<string> colors) => JS.InvokeAsync<int>("commandMap.rainDepth", tiles, at.X, at.Y, colors);

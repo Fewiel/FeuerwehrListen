@@ -1,0 +1,40 @@
+@using FeuerwehrListen.Client.Models
+
+@* Wassermenge des Pendelverkehrs und was dafuer noetig ist. *@
+<h2>Ergebnis</h2>
+@if (Shuttle.Tankers.Count == 0)
+{
+    <p class="mb-1">Wähle unten die Fahrzeuge aus, dann steht hier die Wassermenge.</p>
+    <p>Zum Vergleich: Mit Fahrzeugen zu 3.000 l bräuchte es @Shuttle.Needed(3000), Umlaufzeit @German.Whole(Shuttle.Round(3000)) min.</p>
+}
+else
+{
+    <div class="fs-4 fw-bold mb-2 @(Shuttle.Enough ? "ca-good" : "ca-bad")" role="status">@Flow(Shuttle.Total) von @German.Whole(Shuttle.Demand) l/min</div>
+    <CommandAidFacts Rows="Rows().Select(r => new CommandAidRow { Label = r.Label, Text = r.Text }).ToList()" />
+}
+
+@code {
+    [Parameter, EditorRequired] public Shuttle Shuttle { get; set; } = default!;
+
+    /// <summary>Abgerundet: Es soll nicht mehr Wasser dastehen, als ankommt.</summary>
+    private static string Flow(double value) => German.Whole(Math.Floor(value));
+
+    private IEnumerable<(string Label, string Text)> Rows()
+    {
+        if (!Shuttle.Enough)
+        {
+            var missing = Shuttle.Demand - Shuttle.Total;
+            var largest = Shuttle.Tankers.Max(t => t.Liters);
+            var more = (int)Math.Ceiling(missing / Shuttle.Delivery(largest) - 1e-6);
+            yield return ($"Es fehlen {German.Whole(Math.Ceiling(missing))} l/min", $"Noch {more} {(more == 1 ? "Fahrzeug" : "Fahrzeuge")} zu {German.Whole(largest)} l oder weniger Bedarf");
+        }
+        var rounds = Shuttle.Tankers.Select(t => Shuttle.Round(t.Liters)).ToList();
+        var (least, most) = (German.Whole(rounds.Min()), German.Whole(rounds.Max()));
+        yield return ("Umlaufzeit", $"{(least == most ? least : $"{least} bis {most}")} min, davon {German.Whole(Shuttle.Driving)} min Fahrt");
+        yield return ("Ankunft an der Übergabestelle", $"im Mittel alle {German.Tenth(Shuttle.Interval)} min ein Fahrzeug");
+        var (source, target) = (Shuttle.PlacesAtSource, Shuttle.PlacesAtTarget);
+        yield return ("Stellplätze", $"Entnahme mindestens {source}, Übergabe mindestens {target}"
+            + (source > 1 || target > 1 ? ". Mit weniger Plätzen stauen sich die Fahrzeuge und es kommt weniger Wasser an." : ""));
+        yield return ("Entnahmestelle", $"muss dauerhaft {German.Whole(Math.Ceiling(Math.Min(Shuttle.Total, Shuttle.Demand)))} l/min liefern");
+    }
+}

@@ -1,8 +1,18 @@
 namespace FeuerwehrListen.Client.Services;
 
+/// <summary>Eine Strasse oder ein Weg aus Overture Maps.</summary>
+public sealed class Road
+{
+    /// <summary>Art, z. B. "motorway" oder "track".</summary>
+    public string Kind { get; init; } = "";
+    public string Name { get; init; } = "";
+    /// <summary>Leer oder JSON mit Breite, Spuren, Belag und Sperrungen. Was fehlt, ist in den Daten nicht bekannt.</summary>
+    public string Rules { get; init; } = "";
+}
+
 /// <summary>Stueck einer Strasse zwischen zwei Knoten; <see cref="Points"/> enthaelt beide Enden.</summary>
-/// <param name="Kind">Art der Strasse nach Overture Maps, z. B. "motorway" oder "track".</param>
-public sealed record RoadEdge(string Kind, string Name, int From, int To, MapPoint[] Points)
+/// <param name="ShareFrom">Anfang als Anteil an der ganzen Strasse; NaN, wenn unbekannt.</param>
+public sealed record RoadEdge(Road Road, int From, int To, MapPoint[] Points, double ShareFrom = double.NaN, double ShareTo = 1)
 {
     public double Length { get; } = Points.Length();
     // Umriss, damit die Suche nach der naechsten Strasse die meisten ueberspringen kann.
@@ -45,22 +55,22 @@ public sealed class RoadNetwork
         {
             var kind = texts[data.Number()];
             data.Number(); // Unterart
-            var name = texts[data.Number()];
-            data.Number(); // Breite, Belag, Tempo und Sperrungen
+            var road = new Road { Kind = kind, Name = texts[data.Number()], Rules = texts[data.Number()] };
             var count = data.Number();
             var from = data.Number();
+            var share = double.NaN; // der Anfang kann ausserhalb des Ausschnitts liegen
             for (; count > 0; count--)
             {
                 var to = data.Number();
-                data.Number(); // Anteil an der ganzen Strasse
+                var shareTo = data.Number() / 1e6;
                 data.Number(); // Laenge vor dem Vereinfachen
                 (x, y) = units[from];
                 var points = new MapPoint[data.Number() + 2];
                 points[0] = nodes[from];
                 for (var i = 1; i < points.Length - 1; i++) points[i] = Meters(Next());
                 points[^1] = nodes[to];
-                edges.Add(new(kind, name, from, to, points));
-                from = to;
+                edges.Add(new(road, from, to, points, share, shareTo));
+                (from, share) = (to, shareTo);
             }
         }
         return new(nodes, edges);
@@ -81,7 +91,7 @@ public sealed class FootRouter
     public FootRouter(RoadNetwork network, Func<string, bool> usable)
     {
         _leaving = network.Nodes.Select(_ => new List<RoadEdge>()).ToArray();
-        foreach (var edge in network.Edges.Where(e => usable(e.Kind)))
+        foreach (var edge in network.Edges.Where(e => usable(e.Road.Kind)))
         {
             _leaving[edge.From].Add(edge);
             if (edge.To != edge.From) _leaving[edge.To].Add(edge);
@@ -109,7 +119,7 @@ public sealed class FootRouter
             sizes.Add(size);
         }
         var main = sizes.IndexOf(sizes.Max());
-        _edges = network.Edges.Where(e => usable(e.Kind) && group[e.From] == main).ToList();
+        _edges = network.Edges.Where(e => usable(e.Road.Kind) && group[e.From] == main).ToList();
     }
 
     /// <summary>Die naechste Stelle im Wegenetz.</summary>
@@ -125,12 +135,11 @@ public sealed class FootRouter
             {
                 var (a, b) = (edge.Points[i - 1], edge.Points[i]);
                 var length = a.DistanceTo(b);
-                var share = length == 0 ? 0 : Math.Clamp(((point.X - a.X) * (b.X - a.X) + (point.Y - a.Y) * (b.Y - a.Y)) / (length * length), 0, 1);
-                var foot = a.Towards(b, share);
+                var foot = point.Nearest(a, b);
                 if (foot.DistanceTo(point) < distance)
                 {
                     distance = foot.DistanceTo(point);
-                    best = new(edge, along + length * share, foot);
+                    best = new(edge, along + a.DistanceTo(foot), foot);
                 }
                 along += length;
             }
@@ -202,6 +211,14 @@ public sealed class FootRouter
 public static class MapPath
 {
     public static MapPoint Towards(this MapPoint from, MapPoint to, double share) => new(from.X + (to.X - from.X) * share, from.Y + (to.Y - from.Y) * share);
+
+    /// <summary>Die Stelle der Strecke von a nach b, die dem Punkt am naechsten liegt.</summary>
+    public static MapPoint Nearest(this MapPoint point, MapPoint a, MapPoint b)
+    {
+        var (dx, dy) = (b.X - a.X, b.Y - a.Y);
+        var square = dx * dx + dy * dy;
+        return square == 0 ? a : a.Towards(b, Math.Clamp(((point.X - a.X) * dx + (point.Y - a.Y) * dy) / square, 0, 1));
+    }
 
     public static double Length(this IReadOnlyList<MapPoint> line)
     {

@@ -124,13 +124,7 @@
         await new WaterRelay(Notes).ClearLineAsync();
     }
 
-    private async Task ShowLineAsync()
-    {
-        var line = _plan is { Course.Count: > 0 } ? _plan.Course : new WaterRelay(Notes).Stops;
-        if (line.Count == 0) return;
-        var (left, right, top, bottom) = (line.Min(p => p.X), line.Max(p => p.X), line.Min(p => p.Y), line.Max(p => p.Y));
-        await _canvas!.FocusAsync(new((left + right) / 2, (top + bottom) / 2), (int)Math.Max(300, Math.Max(right - left, bottom - top) / 2 * 1.15));
-    }
+    private Task ShowLineAsync() => _canvas!.ShowAsync(_plan is { Course.Count: > 0 } ? _plan.Course.ToList() : new WaterRelay(Notes).Stops);
 
     private async Task PrintAsync()
     {
@@ -139,9 +133,8 @@
         await JS.InvokeVoidAsync("print");
     }
 
-    private static MapCanvas.Overlay Content(WaterRelay relay, RelayPlan? plan) =>
-        new(Array.Empty<MapCanvas.Marker>(), null, 0, Array.Empty<MapCanvas.Numbered>(), Array.Empty<MapCanvas.Numbered>(), null, null, 0, Array.Empty<MapPoint>())
-        {
-            Relay = new(plan?.Course ?? Array.Empty<MapPoint>(), plan?.Pumps ?? Array.Empty<MapPoint>(), relay.Between, relay.Source, relay.Target)
-        };
+    private static MapCanvas.Overlay Content(WaterRelay relay, RelayPlan? plan) => MapCanvas.Overlay.Empty with
+    {
+        Relay = new(plan?.Course ?? Array.Empty<MapPoint>(), plan?.Pumps ?? Array.Empty<MapPoint>(), relay.Between, relay.Source, relay.Target)
+    };
 }

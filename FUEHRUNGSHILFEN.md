@@ -94,6 +94,7 @@ Punkts sind die Haken gespeichert.
 | `report` | Lageübersicht zur Seite in `topic`, z. B. `{ "id": "lage_brand", "title": "Lageübersicht", "tool": "report", "topic": "brand" }` |
 | `supply` | Versorgungsrechner: Getränke, Verpflegung, Ablösung und Fläche aus Einsatzdauer, Kräften und Fahrzeugen, siehe unten |
 | `waterRelay` | Wasserförderung über lange Wegstrecke: Schläuche, Pumpen und Druck auf der Karte geplant, siehe unten |
+| `shuttle` | Pendelverkehr: Fahrtroute für Löschfahrzeuge, Umlaufzeit und gelieferte Wassermenge, siehe unten |
 | `map` | Karte mit Orten, Räumen, Gefahrstoffausbreitung und Lagedarstellung, siehe unten |
 
 Jedes Werkzeug gibt es einmal: Alle Seiten, die darauf verweisen, zeigen dieselben Eingaben.
@@ -200,6 +201,21 @@ Wasserentnahme und Einsatzstelle werden angetippt. Die App legt die Leitung auf 
   Nordwesten die Differenz zum vorigen Wert in dm; der Wert 0 heißt „keine Angabe“.
 * **Quellen**: Wege aus Overture Maps / OpenStreetMap ([ODbL](https://www.openstreetmap.org/copyright), Nennung in
   `map.source`), Höhen aus dem Geländemodell des Landes, Nennung in `source`. Beides steht in der Karte.
+
+### Pendelverkehr
+
+Die Seite hat `"tool": "shuttle"` und benutzt `map` und `terrain` wie die Wasserförderung. Entnahme- und Übergabestelle
+werden angetippt; die App sucht möglichst einen Rundkurs, wahlweise den kürzesten Weg.
+
+* **Strecke** (`Services/ShuttleRoute.cs`): beachtet Einbahnregeln, Abbiegeverbote, Gewichts-, Höhen- und
+  Breitengrenzen. Begegnen sich Fahrzeuge, nennt sie die Abschnitte und ob dort Platz ist (6,35 m Fahrbahn, langsam
+  5,90 m, RASt 06). **Fehlt die Breite in den Kartendaten, steht das da**, bis jemand den Abschnitt als geprüft abhakt.
+* **Rechnung** (`Services/Shuttle.cs`): Umlaufzeit = Füllen + Entleeren + Fahrt + Rüsten; ein Fahrzeug liefert
+  Tankinhalt ÷ Umlaufzeit. Prüfbeispiele des IdF NRW und der LFS Baden-Württemberg sind Unit-Tests.
+* **Fahrzeuge** kommen aus `vehicles` im Abschnitt `map`: Mit `"tank": 3000` ist der Wasservorrat in Litern bekannt,
+  sonst schlägt die App den Mindestinhalt nach Norm vor („bitte prüfen“). Eigene Fahrzeuge lassen sich frei eintragen.
+* In den Angaben der Straßen (`roads`) wertet die App `width_rules`, `lanes`, `access_restrictions`, `road_flags`,
+  `road_surface` und `prohibited_transitions` aus, wie Overture Maps sie liefert.
 
 ### Lagedarstellung
 

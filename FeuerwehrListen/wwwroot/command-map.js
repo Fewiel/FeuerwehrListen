@@ -412,6 +412,52 @@ window.commandMap = (function () {
                 disc(X(p) + (last ? 20 : 0), Y(p), String(i + 1), NAVY, last ? 9.5 : 12);
             });
         }
+        // Pendelverkehr: Hinweg blau, Rueckweg gruen, beide rechts der Strassenmitte wie gefahren wird; Begegnung orange darunter.
+        function shuttle(s) {
+            function stroke(points, color, width) {
+                if (!points.length) return;
+                c.beginPath();
+                points.forEach(function (p, i) { if (i) c.lineTo(p[0], p[1]); else c.moveTo(p[0], p[1]); });
+                c.strokeStyle = color; c.lineWidth = width; c.stroke();
+            }
+            function pixels(points) { return points.map(function (p) { return [X(p), Y(p)]; }); }
+            // Ruft at(x, y, dx, dy) alle "every" Pixel entlang der Linie auf; dx, dy ist die Fahrtrichtung.
+            function along(line, first, every, at) {
+                var next = first, done = 0;
+                for (var i = 1; i < line.length; i++) {
+                    var dx = line[i][0] - line[i - 1][0], dy = line[i][1] - line[i - 1][1], length = Math.sqrt(dx * dx + dy * dy);
+                    for (; length && next <= done + length; next += every) at(line[i - 1][0] + dx * (next - done) / length, line[i - 1][1] + dy * (next - done) / length, dx / length, dy / length);
+                    done += length;
+                }
+            }
+            function beside(line) {
+                var total = 0, shifted = [];
+                for (var i = 1; i < line.length; i++) total += Math.abs(line[i][0] - line[i - 1][0]) + Math.abs(line[i][1] - line[i - 1][1]);
+                along(line, 0, Math.max(3.75, total / 4000), function (x, y, dx, dy) { shifted.push([x - dy * 2.5, y + dx * 2.5]); });
+                return shifted;
+            }
+            c.lineJoin = "round";
+            s.meeting.forEach(function (points) { stroke(pixels(points), "#FF9800", 14); });
+            var ways = [[beside(pixels(s.out)), STAGING], [beside(pixels(s.back)), CARE]];
+            ways.forEach(function (w) { stroke(w[0], "#fff", 5.5); });
+            ways.forEach(function (w) { stroke(w[0], w[1], 3.5); });
+            ways.forEach(function (w) {
+                along(w[0], 45, 110, function (x, y, dx, dy) {
+                    if (x < -20 || y < -20 || x > map.width + 20 || y > map.height + 20) return;
+                    c.beginPath();
+                    c.moveTo(x + dx * 7, y + dy * 7);
+                    c.lineTo(x - dx * 4.2 - dy * 5.6, y - dy * 4.2 + dx * 5.6);
+                    c.lineTo(x - dx * 4.2 + dy * 5.6, y - dy * 4.2 - dx * 5.6);
+                    c.closePath();
+                    c.strokeStyle = "#fff"; c.lineWidth = 2.5; c.stroke();
+                    c.fillStyle = w[1]; c.fill();
+                });
+            });
+            [[s.source, "W", STAGING], [s.target, "Ü", DANGER]].forEach(function (m) {
+                if (!m[0]) return;
+                circle(X(m[0]), Y(m[0]), 15, "#fff"); circle(X(m[0]), Y(m[0]), 13, m[2]); letter(m[1], X(m[0]), Y(m[0]), 15);
+            });
+        }
         function squares(list, color, prefix) {
             list.slice().reverse().forEach(function (p) {
                 c.fillStyle = "#fff"; c.fillRect(X(p) - 13, Y(p) - 13, 26, 26);
@@ -438,6 +484,7 @@ window.commandMap = (function () {
         }
         o.hit.forEach(function (p) { circle(X(p), Y(p), 16, null, PLUME, 3); });
         if (o.relay) relay(o.relay);
+        if (o.shuttle) shuttle(o.shuttle);
         if (o.source) {
             var x = X(o.source), y = Y(o.source), arm = 11;
             circle(x, y, o.danger * view.scale, "rgba(176,0,32,.15)", DANGER, 2);

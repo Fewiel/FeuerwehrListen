@@ -48,7 +48,20 @@ public sealed class CommandAidService
     /// <summary>Dieselbe Adresse benutzt command-map.js.</summary>
     public const string SignsUrl = "taktische-zeichen.json?v=1";
 
+    private Task<RoadNetwork>? _roads;
     private Task<Terrain>? _terrain;
+    private TruckNetwork? _truckRoads;
+
+    private async Task<RoadNetwork> GetRoadsAsync(CommandAidTerrain terrain)
+    {
+        try { return await (_roads ??= LoadAsync()); }
+        catch { _roads = null; throw; }
+
+        async Task<RoadNetwork> LoadAsync() => RoadNetwork.Parse(await _http.GetByteArrayAsync(FileUrl(terrain.Roads).TrimStart('/')));
+    }
+
+    /// <summary>Strassen, die ein Loeschfahrzeug befahren kann, einmal je Sitzung geladen.</summary>
+    public async Task<TruckNetwork> GetTruckRoadsAsync(CommandAidTerrain terrain) => _truckRoads ??= TruckNetwork.From(await GetRoadsAsync(terrain));
 
     /// <summary>Wegenetz und Hoehen, einmal je Sitzung geladen.</summary>
     public async Task<Terrain> GetTerrainAsync(CommandAidTerrain terrain)
@@ -59,9 +72,9 @@ public sealed class CommandAidService
 
     private async Task<Terrain> LoadTerrainAsync(CommandAidTerrain terrain)
     {
-        var roads = _http.GetByteArrayAsync(FileUrl(terrain.Roads).TrimStart('/'));
+        var roads = GetRoadsAsync(terrain);
         var heights = _http.GetByteArrayAsync(FileUrl(terrain.Heights).TrimStart('/'));
-        return new(RoadNetwork.Parse(await roads), new Elevation(await heights));
+        return new(await roads, new Elevation(await heights));
     }
 
     /// <summary>Stand der Karten zum Graslandfeuerindex; null, wenn gerade keine abrufbar sind.</summary>

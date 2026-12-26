@@ -46,6 +46,6 @@
     private double X(double meters) => Left + (Right - Left) * meters / Line.Length;
     private double Y(double height) => Bottom - (Bottom - Top) * (height - _from) / (_to - _from);
     private string Ground => string.Join(' ', Line.Points.Select(p => $"{T(X(p.Meters))},{T(Y(p.Height))}"));
-    private static string Meters(double value) => Math.Round(value).ToString("#,0", new CultureInfo("de-DE")) + " m";
+    private static string Meters(double value) => $"{German.Whole(value)} m";
     private static string T(double value) => value.ToString("0.#", CultureInfo.InvariantCulture);
 }

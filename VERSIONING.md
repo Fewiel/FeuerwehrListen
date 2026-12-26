@@ -94,3 +94,4 @@ Beim Erhöhen von MAJOR/MINOR wird der rechte Teil auf 0 gesetzt.
 * **3.27.0** – Führungshilfen: Starkregenkarte mit Regler für die Regenmenge
 * **3.27.1** – Führungshilfen: Starkregenkarte nennt Stellen außerhalb des berechneten Gebiets
 * **3.28.0** – Führungshilfen: Planer für die Wasserförderung über lange Wegstrecke (Schläuche, Pumpen, Höhenprofil)
+* **3.29.0** – Führungshilfen: Planer für den Pendelverkehr (Strecke, Umlaufzeit, Wassermenge)

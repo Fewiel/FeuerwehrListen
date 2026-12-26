@@ -23,7 +23,7 @@ public sealed class CommandAidContent
     public CommandAidSupply? Supply { get; set; }
     /// <summary>Angaben fuer das Werkzeug "heavyRain".</summary>
     public CommandAidHeavyRain? HeavyRain { get; set; }
-    /// <summary>Wegenetz und Hoehen zur Karte, fuer das Werkzeug "waterRelay".</summary>
+    /// <summary>Wegenetz und Hoehen zur Karte, fuer die Werkzeuge "waterRelay" und "shuttle".</summary>
     public CommandAidTerrain? Terrain { get; set; }
 
     public CommandAidPage? Page(string? id) => Pages.FirstOrDefault(p => p.Id == id);
@@ -61,7 +61,8 @@ public sealed class CommandAidPage
     public const string ToolSupply = "supply";
     public const string ToolHeavyRain = "heavyRain";
     public const string ToolWaterRelay = "waterRelay";
-    public static readonly string[] Tools = { ToolPersons, ToolBuilding, ToolPlanning, ToolReport, ToolMap, ToolSupply, ToolHeavyRain, ToolWaterRelay };
+    public const string ToolShuttle = "shuttle";
+    public static readonly string[] Tools = { ToolPersons, ToolBuilding, ToolPlanning, ToolReport, ToolMap, ToolSupply, ToolHeavyRain, ToolWaterRelay, ToolShuttle };
 
     public bool IsMenu => Entries.Count > 0;
     public bool IsDocument => File != null || Images.Count > 0;

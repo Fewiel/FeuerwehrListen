@@ -69,7 +69,7 @@ public static class CommandAidValidator
             if (page.Tool == CommandAidPage.ToolReport) Target(where, page.Topic);
             if (page.Tool == CommandAidPage.ToolMap && content.Map == null) errors.Add($"{where}: Für die Karte fehlt der Abschnitt „map“.");
             if (page.Tool == CommandAidPage.ToolHeavyRain && (content.Map == null || content.HeavyRain == null)) errors.Add($"{where}: Für die Starkregenkarte fehlt der Abschnitt „map“ oder „heavyRain“.");
-            if (page.Tool == CommandAidPage.ToolWaterRelay && (content.Map == null || content.Terrain == null)) errors.Add($"{where}: Für die Wasserförderung fehlt der Abschnitt „map“ oder „terrain“.");
+            if (page.Tool is CommandAidPage.ToolWaterRelay or CommandAidPage.ToolShuttle && (content.Map == null || content.Terrain == null)) errors.Add($"{where}: Für die Streckenplanung fehlt der Abschnitt „map“ oder „terrain“.");
             if (page.Tool == CommandAidPage.ToolSupply && content.Supply == null) errors.Add($"{where}: Für den Rechner fehlt der Abschnitt „supply“.");
             foreach (var block in page.Blocks) CheckBlock(where, block, errors, lists, Target, File);
         }
@@ -109,6 +109,7 @@ public static class CommandAidValidator
         foreach (var vehicle in map.Vehicles)
         {
             if (string.IsNullOrWhiteSpace(vehicle.Name) || vehicle.Name.Length > CommandAidVehicle.MaxName) errors.Add($"{where}: Das Fahrzeug „{vehicle.Name}“ braucht einen Namen mit höchstens {CommandAidVehicle.MaxName} Zeichen.");
+            if (vehicle.Tank is < 1 or > 100000) errors.Add($"{where}: „tank“ von „{vehicle.Name}“ muss die Wassermenge in Litern sein.");
             if (!signs.Contains(vehicle.Sign)) errors.Add($"{where}: Das Zeichen „{vehicle.Sign}“ von „{vehicle.Name}“ gibt es nicht (siehe taktische-zeichen.json).");
         }
     }

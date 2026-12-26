@@ -45,6 +45,21 @@ public sealed class CommandAidVehicle
     public string Sign { get; set; } = "";
     /// <summary>Standort oder Einheit, wird mit durchsucht.</summary>
     public string? Info { get; set; }
+    /// <summary>Loeschwasser in Litern, wenn bekannt - fuer den Pendelverkehr.</summary>
+    public int? Tank { get; set; }
+
+    // Lernunterlage "Loeschfahrzeuge" der Hessischen Landesfeuerwehrschule; die erste passende Bezeichnung gilt.
+    private static readonly (string Type, int Liters)[] StandardTanks =
+    {
+        ("LF20KATS", 1000), ("TLF4000", 4000), ("TLF3000", 3000), ("TLF2000", 2000), ("HLF20", 1600), ("HLF10", 1000), ("LF20", 2000), ("LF10", 1200), ("MLF", 600)
+    };
+
+    /// <summary>Mindestinhalt nach Norm, der zur Bezeichnung im Namen gehoert.</summary>
+    public int? StandardTank()
+    {
+        var name = Plain(Name).ToUpperInvariant();
+        return StandardTanks.Where(t => name.Contains(t.Type)).Select(t => (int?)t.Liters).FirstOrDefault();
+    }
 
     /// <summary>
     /// Alle Woerter muessen in Name oder Info vorkommen: "sued hlf20" findet "Süddorf 01 HLF 20".

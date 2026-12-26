@@ -1,0 +1,85 @@
+@* Strecke des Pendelverkehrs: Urteil zur Begegnung, Abschnitte zum Abhaken und was vor Ort zu pruefen ist. *@
+<div class="mt-3 fs-5 fw-bold @VerdictClass" role="status">@Verdict</div>
+<div>Hin @German.Distance(Route.OutMeters), zurück @German.Distance(Route.BackMeters), zusammen @German.Distance(Route.Meters)</div>
+<div class="ca-keys ca-noprint">
+    <span><i style="background:#0057B8;"></i>Hinweg, voll</span>
+    <span><i style="background:#1E7B34;"></i>Rückweg, leer</span>
+    @if (!Route.IsLoop) { <span><i style="background:#FF9800;"></i>Begegnung</span> }
+</div>
+@if (!Route.IsLoop)
+{
+    @foreach (var stretch in Route.Stretches)
+    {
+        <div class="d-flex align-items-center ca-stretch" @key="stretch.Origins[0]">
+            <span style="flex:1;">@stretch.Name, @German.Distance(stretch.Meters): @Text(stretch)</span>
+            @if (stretch.Passing is not (Passing.Wide or Passing.TwoLanes))
+            {
+                <label class="d-flex align-items-center ca-noprint" style="gap:8px;min-height:44px;">
+                    <input type="checkbox" class="form-check-input m-0" style="width:24px;height:24px;" aria-label="@stretch.Name: Begegnung vor Ort geprüft" checked="@(stretch.Passing == Passing.Checked)"
+                           @onchange="e => OnApprove.InvokeAsync((stretch.Origins, e.Value is true))" />geprüft
+                </label>
+            }
+        </div>
+    }
+}
+<ul class="ca-caution mt-2 mb-0 ps-3">
+    @foreach (var warning in Warnings) { <li>@warning</li> }
+</ul>
+
+<style>
+    .ca-stretch { gap: 12px; min-height: 44px; }
+    @@media print { .ca-stretch { min-height: 0; } }
+    .ca-keys { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 4px 0; }
+    .ca-keys span { display: inline-flex; align-items: center; gap: 5px; }
+    .ca-keys i { width: 16px; height: 6px; }
+</style>
+
+@code {
+    [Parameter, EditorRequired] public ShuttleRoute Route { get; set; } = default!;
+    [Parameter] public double SourceOffset { get; set; }
+    [Parameter] public double TargetOffset { get; set; }
+    /// <summary>Abschnitte vor Ort geprueft bzw. wieder offen.</summary>
+    [Parameter] public EventCallback<(IReadOnlyList<int> Origins, bool Value)> OnApprove { get; set; }
+
+    /// <summary>Weiter weg von jeder Strasse (in Metern) gilt die Stelle als nicht angefahren.</summary>
+    private const double Far = 100;
+
+    // Ohne Angabe zur Breite steht hier nie, dass eine Begegnung moeglich ist.
+    private string Verdict => Route.Worst is { } worst ? $"Begegnung auf {German.Distance(Route.MeetingMeters)}, " + worst switch
+    {
+        Passing.Wide or Passing.Checked or Passing.TwoLanes => "dort ist Platz für zwei Fahrzeuge",
+        Passing.Tight => "teils nur langsam möglich",
+        Passing.Unknown => "Breite prüfen",
+        _ => "teils zu schmal"
+    } : "Rundkurs, die Fahrzeuge begegnen sich nicht";
+
+    private string VerdictClass => Route.Worst switch { null or <= Passing.TwoLanes => "ca-good", Passing.Narrow => "ca-bad", _ => "ca-caution" };
+
+    private static string Text(MeetingStretch stretch)
+    {
+        var width = stretch.Width is { } w ? $"{German.Short(w)} m breit" : null;
+        return stretch.Passing switch
+        {
+            Passing.Wide => $"{width}, Begegnung möglich",
+            Passing.Checked => "vor Ort geprüft, Begegnung möglich",
+            Passing.TwoLanes => "zwei Spuren, Begegnung möglich, Breite nicht erfasst",
+            Passing.Tight => $"{width}, Begegnung nur langsam möglich",
+            Passing.Unknown => "Breite nicht erfasst",
+            _ => $"{width ?? "nur eine Spur"}, zu schmal für zwei Löschfahrzeuge"
+        };
+    }
+
+    private IEnumerable<string> Warnings
+    {
+        get
+        {
+            if (SourceOffset > Far) yield return $"Die Entnahmestelle liegt {German.Distance(SourceOffset)} neben der nächsten Straße der Karte.";
+            if (TargetOffset > Far) yield return $"Die Übergabestelle liegt {German.Distance(TargetOffset)} neben der nächsten Straße der Karte.";
+            if (Route.TurnsAtTarget) yield return "An der Übergabestelle müssen die Fahrzeuge wenden.";
+            if (Route.TurnsAtSource) yield return "An der Entnahmestelle müssen die Fahrzeuge wenden.";
+            foreach (var remark in Route.Remarks) yield return remark;
+            if (Route.Bridges > 0) yield return $"{Route.Bridges} {(Route.Bridges == 1 ? "Brückenabschnitt" : "Brückenabschnitte")} auf der Strecke, Tragfähigkeit nur bekannt, wo oben eine Gewichtsgrenze steht.";
+            if (Route.UnknownWidth >= 1) yield return $"Breite oder Spuren auf {German.Distance(Route.UnknownWidth)} von {German.Distance(Route.AllMeters)} nicht erfasst.";
+        }
+    }
+}

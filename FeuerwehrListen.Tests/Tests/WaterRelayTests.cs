@@ -3,7 +3,6 @@ using System.Text;
 using FeuerwehrListen.Client.Models;
 using FeuerwehrListen.Client.Services;
 using FeuerwehrListen.Services;
-using Microsoft.JSInterop;
 using NUnit.Framework;
 
 namespace FeuerwehrListen.UnitTests;
@@ -74,12 +73,13 @@ public class WaterRelayTests
     {
         const int count = 14;
         var random = new Random(7);
+        var road = new Road { Kind = "track" };
         MapPoint Anywhere() => new(random.Next(1000), random.Next(1000));
         for (var round = 0; round < 20; round++)
         {
             var nodes = Enumerable.Range(0, count).Select(_ => Anywhere()).ToArray();
             var edges = Enumerable.Range(0, 40).Select(_ => (A: random.Next(count), B: random.Next(count)))
-                .Select(e => new RoadEdge("track", "", e.A, e.B, new[] { nodes[e.A], Anywhere(), nodes[e.B] })).ToArray();
+                .Select(e => new RoadEdge(road, e.A, e.B, new[] { nodes[e.A], Anywhere(), nodes[e.B] })).ToArray();
             var meters = new double[count, count];
             for (var i = 0; i < count; i++) for (var j = 0; j < count; j++) meters[i, j] = i == j ? 0 : 1e9;
             foreach (var e in edges) meters[e.From, e.To] = meters[e.To, e.From] = Math.Min(meters[e.From, e.To], e.Length);
@@ -164,12 +164,6 @@ public class WaterRelayTests
         var errors = string.Join(" ", CommandAidValidator.Check(content, files, new HashSet<string>()));
         Assert.That(errors, Does.Contain("„hoehen.bin“ fehlt").And.Contain("Quellenangabe der Höhen"));
         Assert.Throws<FormatException>(() => new TerrainReader(new byte[20], "WEGE1"));
-    }
-
-    private sealed class NoBrowser : IJSRuntime
-    {
-        public ValueTask<T> InvokeAsync<T>(string identifier, object?[]? args) => ValueTask.FromResult(default(T)!);
-        public ValueTask<T> InvokeAsync<T>(string identifier, CancellationToken token, object?[]? args) => InvokeAsync<T>(identifier, args);
     }
 
     /// <summary>Schreibt das Dateiformat: Kennung, Nullbyte, Zahlen als Zickzack-Varint.</summary>

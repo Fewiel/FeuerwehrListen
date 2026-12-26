@@ -92,7 +92,7 @@ public sealed class Terrain
     }
 
     /// <summary>Name der naechsten Strasse; leer, wenn der Weg keinen Namen hat.</summary>
-    public string StreetAt(MapPoint point) => _router.Nearest(point)?.Edge.Name ?? "";
+    public string StreetAt(MapPoint point) => _router.Nearest(point)?.Edge.Road.Name ?? "";
 
     public double? HeightAt(MapPoint point) => _elevation.At(point);
 

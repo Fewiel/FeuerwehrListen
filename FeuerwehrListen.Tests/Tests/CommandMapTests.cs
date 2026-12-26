@@ -1,7 +1,6 @@
 using FeuerwehrListen.Client.Models;
 using FeuerwehrListen.Client.Services;
 using FeuerwehrListen.Services;
-using Microsoft.JSInterop;
 using NUnit.Framework;
 
 namespace FeuerwehrListen.UnitTests;
@@ -145,11 +144,5 @@ public class CommandMapTests
     {
         var vehicles = new CommandAidVehicle[] { new() { Name = "Aldorf 01 HLF20 01" }, new() { Name = "Aldorf 01 MTF 01", Info = "steht in Süddorf" }, new() { Name = "Süddorf 02 HLF20 01" } };
         Assert.That(CommandAidVehicle.Search(vehicles, typed).Select(v => v.Name), Is.EqualTo(names));
-    }
-
-    private sealed class NoBrowser : IJSRuntime
-    {
-        public ValueTask<T> InvokeAsync<T>(string identifier, object?[]? args) => ValueTask.FromResult(default(T)!);
-        public ValueTask<T> InvokeAsync<T>(string identifier, CancellationToken token, object?[]? args) => InvokeAsync<T>(identifier, args);
     }
 }

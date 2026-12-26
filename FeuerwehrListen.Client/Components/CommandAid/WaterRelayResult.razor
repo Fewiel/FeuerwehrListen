@@ -31,9 +31,8 @@
     [Parameter, EditorRequired] public RelayPlan Plan { get; set; } = default!;
     [Parameter, EditorRequired] public HoseLine Line { get; set; } = default!;
 
-    private static readonly System.Globalization.CultureInfo De = new("de-DE");
-    private static string Bar(double value) => value.ToString("0.0", De) + " bar";
-    private static string Meters(double value) => Math.Round(value).ToString("#,0", De) + " m";
+    private static string Bar(double value) => $"{German.Tenth(value)} bar";
+    private static string Meters(double value) => $"{German.Whole(value)} m";
 
     private IEnumerable<(string Label, string Value)> Rows => new[]
     {

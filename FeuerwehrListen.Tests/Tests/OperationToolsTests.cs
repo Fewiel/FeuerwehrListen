@@ -1,6 +1,5 @@
 using FeuerwehrListen.Client.Models;
 using FeuerwehrListen.Client.Services;
-using Microsoft.JSInterop;
 using NUnit.Framework;
 
 namespace FeuerwehrListen.UnitTests;
@@ -169,11 +168,5 @@ public class OperationToolsTests
         var entries = new List<CommandAidEntry> { new() { Label = "Musterkreis", Keys = { "MU" } }, new() { Label = "Musterstadt", Keys = { "MS", "19" } }, new() { Label = "Neustadt", Keys = { "ST" } } };
         var found = EntrySearch.Find(entries, typed).Select(e => e.Label);
         Assert.That(string.Join(",", found), Is.EqualTo(expected));
-    }
-
-    private sealed class NoBrowser : IJSRuntime
-    {
-        public ValueTask<T> InvokeAsync<T>(string identifier, object?[]? args) => new(default(T)!);
-        public ValueTask<T> InvokeAsync<T>(string identifier, CancellationToken cancellationToken, object?[]? args) => new(default(T)!);
     }
 }
