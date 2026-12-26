@@ -129,7 +129,11 @@ public sealed record FireIndexInfo(DateTimeOffset Issued, int Maps);
 public sealed record GaugeReadings(DateTimeOffset CheckedAt, List<GaugeReading> Gauges);
 
 /// <param name="Time">Zeitpunkt der Messung.</param>
-public sealed record GaugeReading(string Station, string Value, string Unit, DateTimeOffset? Time);
+public sealed record GaugeReading(string Station, string Value, string Unit, DateTimeOffset? Time)
+{
+    /// <summary>Das Portal nennt auch Pegel, die seit Stunden oder Monaten nichts mehr melden.</summary>
+    public bool IsOld(DateTimeOffset now) => now - Time > TimeSpan.FromHours(3);
+}
 
 public sealed class CommandAidNumber
 {

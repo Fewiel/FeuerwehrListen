@@ -62,6 +62,15 @@ public class CommandAidTests
         Assert.That(KeywordEscalation.For(Keywords, Keywords[2]), Is.Null, "Y4 gehoert zu einer anderen Reihe");
     }
 
+    [Test]
+    public void Alte_Pegelwerte_werden_erkannt()
+    {
+        var now = new DateTimeOffset(2026, 12, 26, 12, 0, 0, TimeSpan.Zero);
+        Assert.That(new GaugeReading("1", "1", "cm", now.AddHours(-1)).IsOld(now), Is.False);
+        Assert.That(new GaugeReading("1", "1", "cm", now.AddHours(-4)).IsOld(now), Is.True);
+        Assert.That(new GaugeReading("1", "1", "cm", null).IsOld(now), Is.False);
+    }
+
     // ---------------------------------------------------------- Pruefung
 
     [Test]
