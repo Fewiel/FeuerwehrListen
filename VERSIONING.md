@@ -98,3 +98,4 @@ Beim Erhöhen von MAJOR/MINOR wird der rechte Teil auf 0 gesetzt.
 * **3.30.0** – Führungshilfen: kritische Infrastruktur in allen Karten, kürzere Texte in den Einsatzwerkzeugen
 * **3.31.0** – Aktueller Einsatzführungsdienst auf „Mein Bereich“ und „Offene Listen“
 * **3.31.1** – Führungshilfen: Wasserförderung und Pendelverkehr ohne die Taste „Kritische Infrastruktur“
+* **3.32.0** – Führungshilfen: Karten ohne Bedienelemente auf der Karte, Orte einzeln und alle zusammen ausblendbar

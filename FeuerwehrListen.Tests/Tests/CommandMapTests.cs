@@ -34,6 +34,18 @@ public class CommandMapTests
     }
 
     [Test]
+    public async Task Ausgeblendete_Ortsarten_gelten_fuer_jede_Karte()
+    {
+        var notes = new OperationNotes(new NoBrowser());
+        await new MapKinds(notes).HideAsync(new[] { "schule", "laden" });
+        await new MapKinds(notes).ToggleAsync("laden");
+        var kinds = new MapKinds(notes);
+        Assert.That((kinds.Shows("schule"), kinds.Shows("laden"), kinds.Shows(null)), Is.EqualTo((false, true, true)));
+        await kinds.ShowAsync(new[] { "schule" });
+        Assert.That(notes.HasAny(), Is.False);
+    }
+
+    [Test]
     public void Zusatzort_mit_unbekannter_Art_wird_abgelehnt()
     {
         var content = new CommandAidContent { Map = new() { CriticalPlaces = { new() { Kind = "x", Name = "Wache", Lat = 52, Lon = 7 } } } };

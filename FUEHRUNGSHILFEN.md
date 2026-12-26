@@ -139,6 +139,8 @@ Internet und bleibt nach dem ersten Öffnen im Speicher, bis die App geschlossen
 
 * **Orte**: Ein angetippter Ort oder jede andere Stelle der Karte zeigt mögliche Bereitstellungsräume (`staging`) und Betreuungsräume (`care`) im
   Umkreis von 300, 500 oder 1000 m, die Entfernung in Luftlinie. Es sind nur die eingetragenen Vorschläge.
+* **Ortsarten** lassen sich über der Karte einzeln oder alle zusammen ausblenden. Das gilt für alle Karten bis zum nächsten
+  „Neuen Einsatz“. Die Listen der betroffenen Orte bleiben vollständig.
 * **Kritische Infrastruktur**: Eine Taste blendet in den Karten (Orte, Gefahrstoff, Lagedarstellung,
   Starkregen; nicht in den Planern für Wasserförderung und Pendelverkehr) alle Orte der Arten mit `"critical": true` ein, dazu die aus `criticalPlaces`, die sonst nicht
   gezeigt werden. Antippen nennt Name, `info` und `notes`, in der Starkregenkarte auch die größte berechnete
