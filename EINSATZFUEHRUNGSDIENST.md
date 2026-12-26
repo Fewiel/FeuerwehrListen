@@ -1,7 +1,8 @@
 # Einsatzführungsdienst
 
 Zeigt, wer gerade Einsatzführungsdienst (EFD) hat, wer danach übernimmt und wer in den nächsten
-sieben Tagen eingetragen ist: als Kachel unter „Mein Bereich“ und auf `/einsatzfuehrungsdienst`.
+sieben Tagen eingetragen ist: der aktuelle Dienst auf den Startseiten „Mein Bereich“
+und „Offene Listen“, der ganze Plan auf `/einsatzfuehrungsdienst`.
 **Standardmäßig ausgeschaltet**, bis ein Dienstplan hinterlegt ist.
 
 ## Einrichten

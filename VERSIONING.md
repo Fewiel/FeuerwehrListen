@@ -96,3 +96,4 @@ Beim Erhöhen von MAJOR/MINOR wird der rechte Teil auf 0 gesetzt.
 * **3.28.0** – Führungshilfen: Planer für die Wasserförderung über lange Wegstrecke (Schläuche, Pumpen, Höhenprofil)
 * **3.29.0** – Führungshilfen: Planer für den Pendelverkehr (Strecke, Umlaufzeit, Wassermenge)
 * **3.30.0** – Führungshilfen: kritische Infrastruktur in allen Karten, kürzere Texte in den Einsatzwerkzeugen
+* **3.31.0** – Aktueller Einsatzführungsdienst auf „Mein Bereich“ und „Offene Listen“
