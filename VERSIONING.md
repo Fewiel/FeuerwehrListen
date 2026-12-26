@@ -92,3 +92,4 @@ Beim Erhöhen von MAJOR/MINOR wird der rechte Teil auf 0 gesetzt.
 * **3.25.0** – Führungshilfen: örtliche Fahrzeuge in der Lagedarstellung mit eigenem Suchfeld
 * **3.26.0** – Führungshilfen: räumliche Einsatzabschnitte in der Lagedarstellung
 * **3.27.0** – Führungshilfen: Starkregenkarte mit Regler für die Regenmenge
+* **3.27.1** – Führungshilfen: Starkregenkarte nennt Stellen außerhalb des berechneten Gebiets

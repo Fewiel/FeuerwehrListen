@@ -168,6 +168,8 @@ selbst kommt aus `map`. Der Regler rastet nur auf den Stufen in `steps` ein, Zwi
 
 * Kacheln sind quadratische WebP-Bilder mit durchsichtigem Grund, Dateiname `prefix-id_i_j.webp`. Kachel `[i, j]`
   beginnt `i * edge` Meter östlich und `j * edge` Meter südlich vom Nullpunkt der Karte.
+* `area` (freiwillig) ist das berechnete Gebiet als Vieleck aus `[x, y]` in Metern vom Nullpunkt. Außerhalb sagt die App
+  beim Antippen, dass keine Angaben vorliegen.
 * `detail` muss verlustfrei gespeichert sein: Beim Antippen liest die App die Tiefe aus der Farbe. `overview` wird
   nur herausgezoomt gezeigt.
 * Fehlende Kacheln meldet schon der Import. Kann ein Bild später nicht geladen werden, steht das in der Karte.

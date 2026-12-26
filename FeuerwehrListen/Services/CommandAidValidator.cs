@@ -115,6 +115,7 @@ public static class CommandAidValidator
         if (rain.Depths.Count == 0 || rain.Depths.Any(d => string.IsNullOrWhiteSpace(d.Text) || !Color.IsMatch(d.Color))) errors.Add($"{where}: „depths“ braucht je Stufe „color“ (#RRGGBB) und „text“.");
         foreach (var tiles in new[] { rain.Detail, rain.Overview }.Where(t => t.Edge < 1 || t.Tiles.Count == 0 || t.Tiles.Any(k => k.Length != 2)))
             errors.Add($"{where}: Die Kacheln „{tiles.Prefix}“ brauchen „edge“ und „tiles“ mit Paaren [i, j].");
+        if (rain.Area.Count is 1 or 2 || rain.Area.Any(p => p.Length != 2)) errors.Add($"{where}: „area“ braucht mindestens drei Ecken [x, y].");
         // Ohne Einschraenkungen gelesen, wirkt eine Berechnung wie eine Vorhersage.
         if (string.IsNullOrWhiteSpace(rain.Note)) errors.Add($"{where}: „note“ (Grenzen der Berechnung) fehlt.");
         foreach (var link in rain.Links.Where(l => string.IsNullOrWhiteSpace(l.Label) || !IsWebsite(l.Url))) errors.Add($"{where}: „{link.Url}“ ({link.Label}) ist keine Webadresse.");

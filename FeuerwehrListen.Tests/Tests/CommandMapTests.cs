@@ -129,9 +129,10 @@ public class CommandMapTests
 
         content.HeavyRain.Detail.Tiles.Add(new[] { 1, 0 });
         content.HeavyRain.Note = "";
+        content.HeavyRain.Area.Add(new double[] { 0, 0 });
         content.HeavyRain.Links.Add(new() { Label = "Böse", Url = "javascript:alert(1)" });
         var errors = string.Join(" ", CommandAidValidator.Check(content, files, Signs));
-        Assert.That(errors, Does.Contain("„nah-t50_1_0.webp“ fehlt").And.Contain("„note“").And.Contain("javascript"));
+        Assert.That(errors, Does.Contain("„nah-t50_1_0.webp“ fehlt").And.Contain("„note“").And.Contain("„area“").And.Contain("javascript"));
     }
 
     [TestCase("hlf 20", new[] { "Aldorf 01 HLF20 01", "Süddorf 02 HLF20 01" })]

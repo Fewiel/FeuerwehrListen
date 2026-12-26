@@ -31,6 +31,18 @@ public static class MapGeometry
     private const double MetersPerLat = 111250;
     private static double MetersPerLon(CommandAidMap map) => 111320 * Math.Cos(map.Lat * Math.PI / 180);
 
+    /// <summary>Liegt der Punkt im Vieleck? Die letzte Ecke wird mit der ersten verbunden.</summary>
+    public static bool Inside(IReadOnlyList<MapPoint> corners, MapPoint point)
+    {
+        var inside = false;
+        for (int i = 0, j = corners.Count - 1; i < corners.Count; j = i++)
+        {
+            var (from, to) = (corners[j], corners[i]);
+            if (from.Y > point.Y != to.Y > point.Y && point.X < (to.X - from.X) * (point.Y - from.Y) / (to.Y - from.Y) + from.X) inside = !inside;
+        }
+        return inside;
+    }
+
     /// <summary>Raeume im Umkreis um den Ort, der naechste zuerst. Der Ort selbst zaehlt nicht.</summary>
     public static List<NearbyArea> Nearby(CommandAidMap map, CommandAidPlace place, IEnumerable<CommandAidPlace> areas, int radius)
     {

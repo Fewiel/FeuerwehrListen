@@ -11,6 +11,8 @@ public sealed class CommandAidHeavyRain
     public CommandAidRainTiles Detail { get; set; } = new();
     /// <summary>Groebere Kacheln fuer die herausgezoomte Karte.</summary>
     public CommandAidRainTiles Overview { get; set; } = new();
+    /// <summary>Berechnetes Gebiet als Vieleck [x, y] in Metern vom Nullpunkt; ohne Angabe gelten die Kacheln.</summary>
+    public List<double[]> Area { get; set; } = new();
     /// <summary>Was die Berechnung nicht beruecksichtigt.</summary>
     public string Note { get; set; } = "";
     /// <summary>Quellen und weitere Karten.</summary>

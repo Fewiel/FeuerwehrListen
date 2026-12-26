@@ -18,7 +18,7 @@
 </div>
 <div class="mt-2" role="status">
     @if (_at is null) { <p class="mb-2 ca-noprint">Tippe in die Karte, um die Wassertiefe an einer Stelle zu sehen.</p> }
-    else { <p class="mb-2">An der markierten Stelle: <b>@_depth</b></p> }
+    else { <p class="mb-2">@_depth</p> }
 </div>
 <button class="btn btn-outline-primary ca-noprint" style="min-height:44px;" @onclick='() => JS.InvokeVoidAsync("print")'><i class="bi bi-printer me-1"></i>Karte drucken</button>
 <p class="mt-3 ca-text">@Rain.Note</p>
@@ -40,6 +40,8 @@
 @code {
     [Parameter, EditorRequired] public CommandAidMap Map { get; set; } = default!;
     [Parameter, EditorRequired] public CommandAidHeavyRain Rain { get; set; } = default!;
+
+    private const string NoData = "Für diese Stelle liegen keine Angaben vor.";
 
     private MapCanvas? _canvas;
     private int _step;
@@ -67,18 +69,19 @@
     private async Task ReadAsync()
     {
         if (_at is not { } at) return;
-        if (Step.Id is null) { _depth = "kein Wasser, weil kein Starkregen gewählt ist"; return; }
+        if (Step.Id is null) { _depth = "Kein Starkregen gewählt."; return; }
+        if (Rain.Area.Count > 0 && !MapGeometry.Inside(Rain.Area.Select(p => new MapPoint(p[0], p[1])).ToList(), at)) { _depth = NoData; return; }
         var step = _step;
-        _depth = "wird gelesen …";
+        _depth = "Wassertiefe wird gelesen …";
         var depth = await _canvas!.RainDepthAsync(Tiles(Rain.Detail), at, Rain.Depths.Select(d => d.Color));
         // Inzwischen kann weitergeschoben oder woanders getippt worden sein.
         if (step != _step || at != _at) return;
         _depth = depth switch
         {
-            >= 0 => $"{Rain.Depths[depth].Text} bei {Step.Label}",
-            MapCanvas.NoWater => $"bei {Step.Label} keine Wassertiefe in der Karte eingetragen",
-            MapCanvas.NoTile => "außerhalb des berechneten Gebiets",
-            _ => "gerade nicht lesbar, bitte mit Netz erneut tippen"
+            >= 0 => $"Berechnete Wassertiefe an dieser Stelle bei {Step.Label}: {Rain.Depths[depth].Text}",
+            MapCanvas.NoWater => $"An dieser Stelle nennt die Karte bei {Step.Label} keine Wassertiefe (unter der kleinsten Stufe oder Gebäude).",
+            MapCanvas.NoTile => NoData,
+            _ => "Die Wassertiefe ist gerade nicht lesbar, bitte mit Netz erneut tippen."
         };
     }
 

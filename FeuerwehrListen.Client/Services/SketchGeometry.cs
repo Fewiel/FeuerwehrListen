@@ -37,8 +37,7 @@ public static class SketchGeometry
     {
         if (shape.Kind == SketchShape.Circle) return points[0].DistanceTo(tap) <= shape.Radius;
         if (!shape.IsPolygon) return false;
-        return Segments(points, true).Count(s => s.From.Y > tap.Y != s.To.Y > tap.Y
-            && tap.X < (s.To.X - s.From.X) * (tap.Y - s.From.Y) / (s.To.Y - s.From.Y) + s.From.X) % 2 == 1;
+        return MapGeometry.Inside(points, tap);
     }
 
     private static IEnumerable<(MapPoint From, MapPoint To)> Segments(List<MapPoint> points, bool closed) =>
