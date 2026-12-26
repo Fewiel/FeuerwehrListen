@@ -1,0 +1,113 @@
+@using FeuerwehrListen.Client.Models
+@inject IJSRuntime JS
+
+@* Starkregenkarte: Der Regler waehlt eine der berechneten Regenmengen, die Karte zeigt die Wassertiefen dazu. *@
+<div class="ca-panel mb-2 py-2">
+    <label class="fw-semibold" for="ca-rain">Regenmenge: @Step.Title</label>
+    <input id="ca-rain" type="range" class="form-range ca-rain ca-noprint" min="0" max="@(Rain.Steps.Count - 1)" step="1" aria-valuetext="@Step.Label, @Step.Title" value="@_step" @oninput="ChangeAsync" />
+    <div class="d-flex justify-content-between ca-noprint" aria-hidden="true">
+        @foreach (var step in Rain.Steps) { <span class="@(step == Step ? "fw-bold" : "text-muted")">@step.Label</span> }
+    </div>
+    <div class="ca-text">@(Step.Info ?? " ")</div>
+</div>
+
+<MapCanvas @ref="_canvas" Map="Map" OnTap="TapAsync" OnSite="SiteAsync" SiteDetails="@_depth" Content="Content()" />
+
+<div class="ca-depths mt-2" aria-label="Wassertiefe">
+    @foreach (var depth in Rain.Depths) { <span><i style="background:@depth.Color;"></i>@depth.Text</span> }
+</div>
+<div class="mt-2" role="status">
+    @if (_site is not null) { }
+    else if (_at is null) { <p class="mb-2 ca-noprint">Tippe in die Karte, um die Wassertiefe an einer Stelle zu sehen.</p> }
+    else { <p class="mb-2">@_depth</p> }
+</div>
+<button class="btn btn-outline-primary ca-noprint" style="min-height:44px;" @onclick='() => JS.InvokeVoidAsync("print")'><i class="bi bi-printer me-1"></i>Karte drucken</button>
+<p class="mt-3 ca-text">@Rain.Note</p>
+@foreach (var link in Rain.Links)
+{
+    <a class="d-flex align-items-center ca-noprint" style="min-height:44px;" href="@link.Url" target="_blank" rel="noopener noreferrer">@link.Label<i class="bi bi-box-arrow-up-right ms-2"></i></a>
+}
+<CommandAidPrintStyle />
+
+<style>
+    .ca-rain { height: 44px; }
+    .ca-rain::-webkit-slider-thumb { width: 28px; height: 28px; margin-top: -10px; }
+    .ca-rain::-moz-range-thumb { width: 28px; height: 28px; }
+    .ca-depths { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+    .ca-depths span { display: inline-flex; align-items: center; gap: 6px; }
+    .ca-depths i { width: 22px; height: 22px; border: 1px solid #555; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+</style>
+
+@code {
+    [Parameter, EditorRequired] public CommandAidMap Map { get; set; } = default!;
+    [Parameter, EditorRequired] public CommandAidHeavyRain Rain { get; set; } = default!;
+
+    private const string NoData = "Für diese Stelle liegen keine Angaben vor.";
+
+    /// <summary>Breite des Streifens um ein Gebaeude; im Gebaeude selbst nennt die Karte keine Tiefe. In Metern.</summary>
+    private const double Beside = 4;
+    /// <summary>Umkreis fuer Anlagen ohne einzelnen Grundriss, in Metern.</summary>
+    private const int Around = 30;
+
+    private MapCanvas? _canvas;
+    private int _step;
+    private MapPoint? _at;
+    /// <summary>Angetippte kritische Infrastruktur; dort zaehlt das Wasser rund um das Gebaeude.</summary>
+    private CommandAidPlace? _site;
+    private string _depth = "";
+
+    private CommandAidRainStep Step => Rain.Steps[_step];
+
+    // Gleich etwas zeigen: die kleinste berechnete Regenmenge.
+    protected override void OnInitialized() => _step = Math.Max(0, Rain.Steps.FindIndex(s => s.Id != null));
+
+    private async Task ChangeAsync(ChangeEventArgs e)
+    {
+        if (!int.TryParse(e.Value?.ToString(), out var step) || step < 0 || step >= Rain.Steps.Count) return;
+        _step = step;
+        await ReadAsync();
+    }
+
+    private async Task TapAsync((MapPoint At, double MetersPerPixel) tap)
+    {
+        (_at, _site) = (tap.At, null);
+        await ReadAsync();
+    }
+
+    private async Task SiteAsync(CommandAidPlace? site)
+    {
+        (_at, _site) = (site is null ? null : MapGeometry.At(Map, site), site);
+        await ReadAsync();
+    }
+
+    private async Task ReadAsync()
+    {
+        if (_at is not { } at) return;
+        if (Step.Id is null) { _depth = "Kein Starkregen gewählt."; return; }
+        if (Rain.Area.Count > 0 && !MapGeometry.Inside(Rain.Area.Select(p => new MapPoint(p[0], p[1])).ToList(), at)) { _depth = NoData; return; }
+        var step = _step;
+        _depth = "Wassertiefe wird gelesen …";
+        var colors = Rain.Depths.Select(d => d.Color);
+        var around = _site is null ? null : await _canvas!.RainAroundAsync(Tiles(Rain.Detail), at, colors, Beside, Around);
+        var depth = around?.Depth ?? await _canvas!.RainDepthAsync(Tiles(Rain.Detail), at, colors);
+        // Inzwischen kann weitergeschoben oder woanders getippt worden sein.
+        if (step != _step || at != _at) return;
+        var where = around is null ? null : around.Building ? "Direkt am Gebäude" : $"Im Umkreis von {Around} m";
+        _depth = depth switch
+        {
+            >= 0 when where is not null => $"{where} berechnet: {Rain.Depths[depth].Text}",
+            MapCanvas.NoWater when where is not null => $"{where} keine Wassertiefe berechnet (unter der kleinsten Stufe).",
+            >= 0 => $"Berechnete Wassertiefe an dieser Stelle bei {Step.Label}: {Rain.Depths[depth].Text}",
+            MapCanvas.NoWater => $"An dieser Stelle nennt die Karte bei {Step.Label} keine Wassertiefe (unter der kleinsten Stufe oder Gebäude).",
+            MapCanvas.NoTile => NoData,
+            _ => "Die Wassertiefe ist gerade nicht lesbar, bitte mit Netz erneut tippen."
+        };
+    }
+
+    private MapCanvas.RainTiles Tiles(CommandAidRainTiles tiles) => new(CommandAidService.FileUrl($"{tiles.Prefix}-{Step.Id}_"), tiles.Edge, tiles.Tiles);
+
+    private MapCanvas.Overlay Content() => new(Array.Empty<MapCanvas.Marker>(), null, 0, Array.Empty<MapCanvas.Numbered>(), Array.Empty<MapCanvas.Numbered>(), null, _site is null ? _at : null, 0, Array.Empty<MapPoint>())
+    {
+        Rain = Step.Id is null ? null : new(Tiles(Rain.Detail), Tiles(Rain.Overview))
+    };
+}

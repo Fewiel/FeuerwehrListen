@@ -1,0 +1,154 @@
+@using FeuerwehrListen.Client.Models
+@inherits NotesComponent
+@inject CommandAidService Service
+@inject IJSRuntime JS
+
+@* Pendelverkehr: Entnahme- und Uebergabestelle antippen, Strecke pruefen, Fahrzeuge einteilen, Ergebnis ablesen. *@
+@if (Notes.Loaded)
+{
+    var input = new ShuttleInput(Notes);
+    // Der alte Plan gehoert zu anderen Stellen und verschwindet, sobald neu gerechnet wird.
+    var plan = _plan?.For == Request(input) ? _plan : null;
+    var route = input.Direct ? plan?.Direct : plan?.Loop;
+    var shuttle = route is null ? null : input.Calculate(route.Meters);
+
+    <div class="ca-noprint mb-2"><MapButtons Title="@Status(input, plan)" Options="TapTitles" Chosen="TapSets(input) is { } tap ? (int)tap : -1" OnChoose="i => _tapSets = (Tap)i" /></div>
+    <MapCanvas @ref="_canvas" Map="Map" OffersCritical="false" OnTap="TapAsync" OnReady="ShowRouteAsync" Content="Content(input, route)" />
+    <p class="d-none d-print-block">W Entnahmestelle, Ü Übergabestelle, blau Hinweg, grün Rückweg, orange Begegnung. Stand: @Notes.Now.ToString("dd.MM.yyyy, HH:mm") Uhr.</p>
+    @if (_failed)
+    {
+        <div class="alert alert-danger mt-3">Die Straßen konnten nicht geladen werden. <button class="btn btn-sm btn-secondary ms-2 ca-noprint" @onclick="LoadAsync">Erneut versuchen</button></div>
+    }
+    @if (plan is not null)
+    {
+        <div class="ca-noprint mt-2"><MapButtons Title="Strecke" Options="Courses" Chosen="input.Direct ? 1 : 0" OnChoose="i => input.SetDirectAsync(i == 1)" /></div>
+        @if (route is null)
+        {
+            <p class="mt-2 fw-bold ca-bad">Zwischen den beiden Stellen findet die App keine befahrbare Strecke. Setze sie näher an eine Straße oder prüfe das Fahrzeuggewicht.</p>
+        }
+        else
+        {
+            <ShuttleRouteView Route="route" SourceOffset="plan.SourceOffset" TargetOffset="plan.TargetOffset" OnApprove="a => input.ApproveAsync(_roads!, a.Origins, a.Value)" />
+            <ShuttleResult Shuttle="shuttle!" />
+        }
+    }
+    <ShuttleFleet Input="input" Shuttle="shuttle" Vehicles="Map.Vehicles" />
+    <ShuttleAssumptions Input="input" />
+    @if (route is not null)
+    {
+        <button class="btn btn-outline-primary mt-3 ca-noprint" style="min-height:44px;" @onclick="PrintAsync"><i class="bi bi-printer me-1"></i>Strecke und Ergebnis drucken</button>
+        <p class="mt-3">Tragfähigkeit, Kurvenradien und Zustand der Wege stehen nicht in der Karte. Strecke vor dem Einsatz abfahren lassen.</p>
+    }
+    @* Im Einsatz zaehlt das Ergebnis: Rechenweg und Quellen stehen nur im Ausdruck. *@
+    <p class="small d-none d-print-block mt-3">Rechenweg: Umlaufzeit = Füllen + Entleeren + Hin- und Rückfahrt + Rüsten; ein Fahrzeug liefert Tankinhalt ÷ Umlaufzeit. Quellen: IdF NRW, Aufgabenblatt Kartenkunde/Löschwasserförderung (November 2024); LFS Baden-Württemberg, F4 Löschwasserversorgung (Februar 2026); Hessische Landesfeuerwehrschule, Löschwasserförderung (2019) und Löschfahrzeuge (Mindestinhalt nach Norm). Vorbelegt sind Füllen und Entleeren mit 3.000 l in 3 Minuten und Rüsten mit 2 Minuten (IdF NRW) sowie 30 km/h (LFS Hessen). Das IdF NRW rechnet mit rund 20 km/h; ohne vorbereitete Stellen nennen die Schulen in Hessen und Baden-Württemberg 8 Minuten Rüsten.</p>
+    @if (Notes.HasAny(ShuttleInput.Prefix)) { <div class="ca-noprint"><ResetButton Label="Planung löschen" Question="Planung zum Pendelverkehr löschen?" OnConfirmed="ResetAsync" /></div> }
+    <CommandAidPrintStyle />
+}
+
+<style>
+    .ca-good { color: #1E7B34; }
+    .ca-caution { color: #8A4F00; }
+    .ca-bad { color: #B00020; }
+</style>
+
+@code {
+    [Parameter, EditorRequired] public CommandAidMap Map { get; set; } = default!;
+    [Parameter, EditorRequired] public CommandAidTerrain Terrain { get; set; } = default!;
+
+    private static readonly string[] TapTitles = { "Entnahme (W)", "Übergabe (Ü)" }, Courses = { "Rundkurs", "Kürzester Weg" };
+
+    private enum Tap { Source, Target }
+
+    /// <summary>Beide Strecken und die Eingaben, zu denen sie gehoeren.</summary>
+    private sealed record Plan(string For, ShuttleRoute? Loop, ShuttleRoute? Direct, double SourceOffset, double TargetOffset);
+
+    private MapCanvas? _canvas;
+    /// <summary>Von Hand gewaehlt; sonst gilt die naechste fehlende Stelle.</summary>
+    private Tap? _tapSets;
+    private TruckNetwork? _roads;
+    private bool _failed;
+    private bool _planning;
+    private Plan? _plan;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender) await LoadAsync();
+        else await PlanAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _failed = false;
+        try { _roads = await Service.GetTruckRoadsAsync(Terrain); }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or FormatException or System.Text.Json.JsonException) { _failed = true; }
+        StateHasChanged();
+    }
+
+    /// <summary>Wovon die Strecke abhaengt; null, solange etwas fehlt.</summary>
+    private string? Request(ShuttleInput input) => _roads is null || input.Source is not { } source || input.Target is not { } target ? null
+        : $"{source} {target} {input.HeaviestWeight} {string.Join(' ', input.Approved(_roads))}";
+
+    // Die Suche dauert auf aelteren Handys einen Moment: erst die Meldung zeigen, dann rechnen.
+    private async Task PlanAsync()
+    {
+        if (_planning || !Notes.Loaded) return;
+        _planning = true;
+        try
+        {
+            var input = new ShuttleInput(Notes);
+            while (Request(input) is { } request && request != _plan?.For)
+            {
+                await Task.Delay(20);
+                var planner = new ShuttlePlanner(_roads!, input.Source!.Value, input.Target!.Value, input.Approved(_roads!), input.HeaviestWeight);
+                _plan = new(request, planner.Loop(), planner.Direct(), planner.SourceOffset, planner.TargetOffset);
+                StateHasChanged();
+            }
+        }
+        finally { _planning = false; }
+    }
+
+    private Tap? TapSets(ShuttleInput input) => _tapSets ?? (input.Source is null ? Tap.Source : input.Target is null ? Tap.Target : null);
+
+    private string Status(ShuttleInput input, Plan? plan) => TapSets(input) switch
+    {
+        Tap.Source => "Entnahmestelle (W) in der Karte antippen.",
+        Tap.Target => "Übergabestelle (Ü) in der Karte antippen.",
+        _ => plan is null && !_failed ? "Die Strecke wird berechnet." : "Strecke von W nach Ü"
+    };
+
+    private async Task TapAsync((MapPoint At, double MetersPerPixel) tap)
+    {
+        var input = new ShuttleInput(Notes);
+        var sets = TapSets(input);
+        _tapSets = null;
+        if (sets == Tap.Source) await input.SetSourceAsync(tap.At);
+        else if (sets == Tap.Target) await input.SetTargetAsync(tap.At);
+    }
+
+    private async Task ResetAsync()
+    {
+        _tapSets = null;
+        await new ShuttleInput(Notes).ResetAsync();
+    }
+
+    private Task ShowRouteAsync()
+    {
+        var input = new ShuttleInput(Notes);
+        var route = _plan?.For != Request(input) ? null : input.Direct ? _plan?.Direct : _plan?.Loop;
+        return _canvas!.ShowAsync(new[] { input.Source, input.Target }.OfType<MapPoint>().Concat(Points(route?.Out)).Concat(Points(route?.Back)).ToList());
+    }
+
+    private async Task PrintAsync()
+    {
+        await ShowRouteAsync();
+        await Task.Delay(400); // bis die Karte im neuen Ausschnitt gezeichnet ist
+        await JS.InvokeVoidAsync("print");
+    }
+
+    private static List<MapPoint> Points(IEnumerable<ShuttleLeg>? legs) => legs?.SelectMany(l => l.Points).ToList().WithoutRepeats() ?? new();
+
+    private static MapCanvas.Overlay Content(ShuttleInput input, ShuttleRoute? route) => MapCanvas.Overlay.Empty with
+    {
+        Shuttle = new(Points(route?.Out), Points(route?.Back), route?.Meeting.Select(r => r.Points) ?? Array.Empty<MapPoint[]>(), input.Source, input.Target)
+    };
+}

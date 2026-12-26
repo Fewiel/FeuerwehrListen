@@ -62,11 +62,20 @@ public class CommandAidTests
         Assert.That(KeywordEscalation.For(Keywords, Keywords[2]), Is.Null, "Y4 gehoert zu einer anderen Reihe");
     }
 
+    [Test]
+    public void Alte_Pegelwerte_werden_erkannt()
+    {
+        var now = new DateTimeOffset(2026, 12, 26, 12, 0, 0, TimeSpan.Zero);
+        Assert.That(new GaugeReading("1", "1", "cm", now.AddHours(-1)).IsOld(now), Is.False);
+        Assert.That(new GaugeReading("1", "1", "cm", now.AddHours(-4)).IsOld(now), Is.True);
+        Assert.That(new GaugeReading("1", "1", "cm", null).IsOld(now), Is.False);
+    }
+
     // ---------------------------------------------------------- Pruefung
 
     [Test]
     public void Beispiel_ist_gueltig() =>
-        Assert.That(CommandAidValidator.Check(CommandAidValidator.Parse(_store.ExampleJson()), new HashSet<string>()), Is.Empty);
+        Assert.That(CommandAidValidator.Check(CommandAidValidator.Parse(_store.ExampleJson()), new HashSet<string>(), new HashSet<string>()), Is.Empty);
 
     [TestCase("""{ "format": 1, "title": "T", "start": ["fehlt"] }""", "fehlt")]
     [TestCase("""{ "format": 1, "title": "T", "start": ["a"], "pages": [ { "id": "a", "title": "A", "blocks": [ { "type": "websites", "rows": [ { "label": "x", "url": "javascript:alert(1)" } ] } ] } ] }""", "javascript")]
@@ -74,7 +83,7 @@ public class CommandAidTests
     [TestCase("""{ "format": 1, "title": "T", "start": ["a"], "pages": [ { "id": "a", "title": "A", "blocks": [ { "type": "tabelle" } ] } ] }""", "tabelle")]
     [TestCase("""{ "format": 1, "title": "T", "start": ["a"], "pages": [ { "id": "a", "title": "A", "blocks": [ { "type": "checklist", "list": { "id": "l", "points": [ { "text": "P" }, { "text": "P" } ] } } ] } ] }""", "doppelt")]
     public void Fehler_nennt_die_Stelle(string json, string expected) =>
-        Assert.That(CommandAidValidator.Check(CommandAidValidator.Parse(json), new HashSet<string>()), Has.Some.Contains(expected));
+        Assert.That(CommandAidValidator.Check(CommandAidValidator.Parse(json), new HashSet<string>(), new HashSet<string>()), Has.Some.Contains(expected));
 
     [TestCase("{ kaputt")]
     [TestCase("""{ "titel": "Tippfehler" }""")]
@@ -116,6 +125,70 @@ public class CommandAidTests
         Assert.That(_store.HasContent, Is.False);
         Assert.That(NewStore().HasContent, Is.False);
         Assert.That((await _store.ImportAsync(new MemoryStream(export!), "paket.zip")).Ok, Is.True);
+    }
+
+    // ---------------------------------------------------------- Graslandfeuerindex
+
+    [Test]
+    public async Task Graslandfeuerindex_liefert_heute_und_die_Folgetage()
+    {
+        var web = new Web(url => new byte[] { 0x89, 0x50, 0x4E, 0x47, (byte)url.Length });
+        var service = new FireIndexService(web, NullLogger<FireIndexService>.Instance);
+        Assert.That(await service.GetAsync(), Is.EqualTo(new FireIndexInfo(Web.Issued, 5)));
+        Assert.That(await service.MapAsync(4), Is.Not.Null);
+        Assert.That(await service.MapAsync(5), Is.Null);
+        Assert.That(web.Urls.Select(u => u.Split('/')[^1]), Is.EquivalentTo(new[]
+            { "glfi_stationen.png", "glfi_stationen1kl.png", "glfi_stationen2kl.png", "glfi_stationen3kl.png", "glfi_stationen4kl.png" }), "nur ein Abruf je Karte");
+    }
+
+    [Test]
+    public async Task Graslandfeuerindex_nimmt_keine_Fehlerseite_als_Karte()
+    {
+        var service = new FireIndexService(new Web(_ => Encoding.UTF8.GetBytes("<html/>")), NullLogger<FireIndexService>.Instance);
+        Assert.That(await service.GetAsync(), Is.Null);
+        Assert.That(await service.MapAsync(0), Is.Null);
+    }
+
+    // ---------------------------------------------------------- Pegelstaende
+
+    [Test]
+    public async Task Pegelstaende_nennen_nur_die_gewuenschten_Pegel()
+    {
+        const string json = """
+            [ { "station_no": "10001", "ts_value": "0.42", "ts_unitsymbol": "m", "timestamp": "2026-12-25T14:00:00+01:00" },
+              { "station_no": "10002", "ts_value": 112, "ts_unitsymbol": "", "ts_unit": "cm", "timestamp": "unbekannt" },
+              { "station_no": "10003", "ts_value": null, "ts_unitsymbol": "m" },
+              { "station_no": "10004", "ts_value": "3.33", "ts_unitsymbol": "m" } ]
+            """;
+        var service = new GaugeService(new Web(_ => Encoding.UTF8.GetBytes(json)), NullLogger<GaugeService>.Instance);
+        var readings = await service.GetAsync(new HashSet<string> { "10001", "10002", "10003" });
+        Assert.That(readings!.Gauges, Is.EqualTo(new[]
+        {
+            new GaugeReading("10001", "0,42", "m", new DateTimeOffset(2026, 12, 25, 14, 0, 0, TimeSpan.FromHours(1))),
+            new GaugeReading("10002", "112", "cm", null)
+        }));
+    }
+
+    [TestCase("<html/>")]
+    [TestCase("{}")]
+    public async Task Ohne_lesbare_Pegeldatei_gibt_es_keine_Werte(string answer) =>
+        Assert.That(await new GaugeService(new Web(_ => Encoding.UTF8.GetBytes(answer)), NullLogger<GaugeService>.Instance).GetAsync(new HashSet<string> { "10001" }), Is.Null);
+
+    private sealed class Web(Func<string, byte[]> answer) : HttpMessageHandler, IHttpClientFactory
+    {
+        public static readonly DateTimeOffset Issued = new(2026, 7, 1, 4, 0, 0, TimeSpan.Zero);
+        public System.Collections.Concurrent.ConcurrentBag<string> Urls { get; } = new();
+
+        public HttpClient CreateClient(string name) => new(this, false);
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            var url = request.RequestUri!.ToString();
+            Urls.Add(url);
+            var content = new ByteArrayContent(answer(url));
+            content.Headers.LastModified = Issued;
+            return Task.FromResult(new HttpResponseMessage { Content = content });
+        }
     }
 
     private static MemoryStream Zip(params (string Name, string Text)[] files)

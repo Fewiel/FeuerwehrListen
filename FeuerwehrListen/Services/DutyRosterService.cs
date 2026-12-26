@@ -16,6 +16,8 @@ public sealed class DutyRosterService
     private static readonly TimeSpan CacheTtl = TimeSpan.FromMinutes(10);
     /// <summary>Nach einem Fehler nicht bei jedem Aufruf erneut auf OneDrive warten.</summary>
     private static readonly TimeSpan RetryDelay = TimeSpan.FromMinutes(1);
+    /// <summary>Oeffnen mehrere gleichzeitig das Hauptmenue, reicht eine Abfrage fuer alle.</summary>
+    private static readonly TimeSpan FreshTtl = TimeSpan.FromSeconds(10);
     private static readonly string[] AllowedHosts = { "1drv.ms", "onedrive.live.com" };
 
     private readonly SettingsService _settings;
@@ -38,15 +40,16 @@ public sealed class DutyRosterService
     /// <summary>Ohne hinterlegten Link ist der Bereich ausgeschaltet.</summary>
     public static bool IsConfigured(SettingsService settings) => !string.IsNullOrWhiteSpace(settings.GetSetting(SettingKeys.DutyRosterUrl));
 
-    public async Task<State> GetAsync()
+    /// <param name="fresh">true = bei OneDrive nachfragen, auch wenn der letzte Stand noch jung ist.</param>
+    public async Task<State> GetAsync(bool fresh = false)
     {
         var url = (_settings.GetSetting(SettingKeys.DutyRosterUrl) ?? "").Trim();
-        if (Current(url) is { } fresh) return fresh;
+        if (Current(url, fresh) is { } current) return current;
 
         await _lock.WaitAsync();
         try
         {
-            if (Current(url) is { } loaded) return loaded;
+            if (Current(url, fresh) is { } loaded) return loaded;
             var last = _state?.Url == url ? _state : null;
             try
             {
@@ -80,10 +83,10 @@ public sealed class DutyRosterService
         catch (Exception) { return (false, "Der Dienstplan konnte nicht geladen werden."); }
     }
 
-    private State? Current(string url)
+    private State? Current(string url, bool fresh)
     {
         var s = _state;
-        return s != null && s.Url == url && DateTime.Now - s.CheckedAt < (s.Failed ? RetryDelay : CacheTtl) ? s : null;
+        return s != null && s.Url == url && DateTime.Now - s.CheckedAt < (fresh ? FreshTtl : s.Failed ? RetryDelay : CacheTtl) ? s : null;
     }
 
     private async Task<DutyRoster> LoadAsync(string url)

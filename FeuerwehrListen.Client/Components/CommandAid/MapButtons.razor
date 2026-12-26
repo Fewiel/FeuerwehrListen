@@ -1,0 +1,22 @@
+@* Schaltflaechen, von denen genau eine gilt. *@
+<div class="ca-buttons-title">@Title</div>
+<div class="ca-buttons" role="group" aria-label="@Title">
+    @for (var i = 0; i < Options.Count; i++)
+    {
+        var index = i;
+        <button type="button" class="btn @(index == Chosen ? "btn-primary" : "btn-outline-primary") px-1" aria-pressed="@(index == Chosen ? "true" : "false")" @onclick="() => OnChoose.InvokeAsync(index)">@Options[index]</button>
+    }
+</div>
+
+<style>
+    .ca-buttons-title { margin: 10px 0 4px; }
+    .ca-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
+    .ca-buttons button { flex: 1 1 auto; min-width: 52px; min-height: 44px; font-size: .85rem; }
+</style>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter, EditorRequired] public IReadOnlyList<string> Options { get; set; } = default!;
+    [Parameter] public int Chosen { get; set; }
+    [Parameter] public EventCallback<int> OnChoose { get; set; }
+}

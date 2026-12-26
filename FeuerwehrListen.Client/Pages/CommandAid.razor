@@ -21,6 +21,7 @@
     {
         <DeadlineBand Content="_content" />
         <h1 class="mb-3">@_content.Title</h1>
+        <DutyBanner />
         <CommandAidMenu Pages="Pages(_content.Start)" />
         <NewOperationButton />
         @if (_content.Status is not null) { <p class="small text-muted">@_content.Status</p> }
@@ -43,6 +44,10 @@
         else if (_page.Tool == CommandAidPage.ToolBuilding) { <BuildingTool /> }
         else if (_page.Tool == CommandAidPage.ToolPlanning) { <PlanningTool /> }
         else if (_page.Tool == CommandAidPage.ToolMap) { <MapTool Map="_content.Map!" /> }
+        else if (_page.Tool == CommandAidPage.ToolHeavyRain) { <HeavyRainTool Map="_content.Map!" Rain="_content.HeavyRain!" /> }
+        else if (_page.Tool == CommandAidPage.ToolWaterRelay) { <WaterRelayTool Map="_content.Map!" Terrain="_content.Terrain!" /> }
+        else if (_page.Tool == CommandAidPage.ToolShuttle) { <ShuttleTool Map="_content.Map!" Terrain="_content.Terrain!" /> }
+        else if (_page.Tool == CommandAidPage.ToolSupply) { <SupplyTool Guide="_content.Supply!" /> }
         else
         {
             @foreach (var block in _page.Blocks) { <CommandAidBlockView Block="block" Content="_content" @key="block" /> }
@@ -64,6 +69,7 @@
     .ca-panel { background: #fff; border: 1px solid #E5E1DB; border-radius: 12px; padding: 16px; margin-bottom: 16px; }
     .ca-clock { font-size: 2.4rem; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
     .ca-big { width: 100%; min-height: 56px; font-weight: 600; margin-top: 10px; }
+    .ca h1 { overflow-wrap: anywhere; hyphens: auto; -webkit-hyphens: auto; }
     .ca h2 { font-size: 1.2rem; margin: 20px 0 8px; }
 </style>
 

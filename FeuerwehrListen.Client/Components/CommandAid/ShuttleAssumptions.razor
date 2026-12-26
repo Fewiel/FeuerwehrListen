@@ -1,0 +1,40 @@
+@inherits NotesComponent
+
+@* Annahmen fuer die Umlaufzeit, alle per Auswahlliste aenderbar. *@
+<h2>Annahmen</h2>
+@foreach (var row in Rows())
+{
+    <label class="d-flex align-items-center py-1" style="gap:12px;">
+        <span style="flex:1;">@row.Label@if (row.Hint is not null) { <span class="d-block small text-muted ca-noprint">@row.Hint</span> }</span>
+        <b class="d-none d-print-inline">@row.Choices.FirstOrDefault(c => c.Value == row.Chosen).Text</b>
+        <select class="form-select ca-noprint" style="width:136px;min-height:48px;" value="@row.Chosen" @onchange="e => Notes.SetAsync(row.Key, e.Value?.ToString() ?? string.Empty)">
+            @foreach (var (value, text) in row.Choices) { <option value="@value">@text</option> }
+        </select>
+    </label>
+}
+
+@code {
+    [Parameter, EditorRequired] public ShuttleInput Input { get; set; } = default!;
+
+    private sealed record Row(string Key, string Label, string? Hint, string Chosen, IEnumerable<(string Value, string Text)> Choices);
+
+    private static readonly int[] Demands = Enumerable.Range(1, 20).Select(i => i * 100).Append(2400).Append(3000).ToArray();
+    private static readonly int[] Rates = { 200, 400, 600, 800, 1000, 1200, 1600, 2000, 3000 };
+    private static readonly double[] Weights = { 7.5, 10, 12, 14, 14.5, 15.5, 16, 18, 20, 26, 32, 40 };
+
+    private static IEnumerable<(string, string)> Choices(IEnumerable<int> values, string unit) => values.Select(v => (v.ToString(), $"{German.Whole(v)} {unit}"));
+    private static string Plain(double value) => value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    private IEnumerable<Row> Rows()
+    {
+        var now = Input.Calculate(0);
+        yield return new(ShuttleInput.Demand, "Löschwasserbedarf", null, now.Demand.ToString(), Choices(Demands, "l/min"));
+        yield return new(ShuttleInput.Fill, "Füllen an der Entnahmestelle", null, now.FillRate.ToString(), Choices(Rates, "l/min"));
+        yield return new(ShuttleInput.Empty, "Entleeren", "Ohne Behälter: „wie Bedarf“.", now.EmptyRate?.ToString() ?? ShuttleInput.LikeDemand,
+            Choices(Rates, "l/min").Prepend((ShuttleInput.LikeDemand, "wie Bedarf")));
+        yield return new(ShuttleInput.Setup, "Rüsten und Rangieren je Umlauf", "Ohne vorbereitete Stellen 8 Minuten.", now.Setup.ToString(), Choices(Enumerable.Range(0, 13), "min"));
+        yield return new(ShuttleInput.Speed, "Durchschnittstempo", "20 km/h auf Waldwegen, 30 km/h auf Straßen.", now.Speed.ToString(), Choices(new[] { 10, 20, 30, 40, 50, 60 }, "km/h"));
+        yield return new(ShuttleInput.Weight, "Schwerstes Fahrzeug, beladen", "Für Brücken und Straßen mit Gewichtsgrenze", Input.HeaviestWeight is { } weight ? Plain(weight) : "",
+            Weights.Select(w => (Plain(w), $"{German.Short(w)} t")).Prepend(("", "offen")));
+    }
+}

@@ -87,6 +87,16 @@
         }
     };
 
+    // Meldet, wenn die App aus dem Hintergrund zurueckkommt (installierte Apps laden dabei nicht neu).
+    var watching = null;
+    document.addEventListener("visibilitychange", function () {
+        if (watching && document.visibilityState === "visible") watching.invokeMethodAsync("Visible").catch(function () { });
+    });
+    window.fwVisible = {
+        watch: function (page) { watching = page; },
+        stop: function () { watching = null; }
+    };
+
     var lock = null;
     window.fwWakeLock = {
         request: function () {

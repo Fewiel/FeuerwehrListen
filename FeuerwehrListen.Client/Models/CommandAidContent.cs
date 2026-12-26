@@ -19,6 +19,12 @@ public sealed class CommandAidContent
     public List<CommandAidPage> Pages { get; set; } = new();
     /// <summary>Angaben fuer das Werkzeug "map".</summary>
     public CommandAidMap? Map { get; set; }
+    /// <summary>Richtwerte fuer das Werkzeug "supply".</summary>
+    public CommandAidSupply? Supply { get; set; }
+    /// <summary>Angaben fuer das Werkzeug "heavyRain".</summary>
+    public CommandAidHeavyRain? HeavyRain { get; set; }
+    /// <summary>Wegenetz und Hoehen zur Karte, fuer die Werkzeuge "waterRelay" und "shuttle".</summary>
+    public CommandAidTerrain? Terrain { get; set; }
 
     public CommandAidPage? Page(string? id) => Pages.FirstOrDefault(p => p.Id == id);
 
@@ -52,7 +58,11 @@ public sealed class CommandAidPage
     public const string ToolPlanning = "planning";
     public const string ToolReport = "report";
     public const string ToolMap = "map";
-    public static readonly string[] Tools = { ToolPersons, ToolBuilding, ToolPlanning, ToolReport, ToolMap };
+    public const string ToolSupply = "supply";
+    public const string ToolHeavyRain = "heavyRain";
+    public const string ToolWaterRelay = "waterRelay";
+    public const string ToolShuttle = "shuttle";
+    public static readonly string[] Tools = { ToolPersons, ToolBuilding, ToolPlanning, ToolReport, ToolMap, ToolSupply, ToolHeavyRain, ToolWaterRelay, ToolShuttle };
 
     public bool IsMenu => Entries.Count > 0;
     public bool IsDocument => File != null || Images.Count > 0;
@@ -79,10 +89,16 @@ public sealed class CommandAidBlock
     public const string Deadline = "deadline";
     /// <summary>Auswahl einer Zahl von 1 bis Max.</summary>
     public const string Number = "number";
+    /// <summary>Suchfeld ueber viele gleich aufgebaute Eintraege, z. B. Kurzwahlen je Kreis.</summary>
+    public const string Search = "search";
+    /// <summary>Karten des Graslandfeuerindex vom Deutschen Wetterdienst.</summary>
+    public const string FireIndex = "fireIndex";
+    /// <summary>Pegelstaende aus dem Hochwasserportal NRW.</summary>
+    public const string Gauges = "gauges";
 
     public static readonly string[] Types =
         { Heading, Paragraph, Bullets, Facts, Letters, Picture, Phones, Websites, KeywordList, KeywordSearch, Link,
-            Checklist, Timer, Deadline, Number };
+            Checklist, Timer, Deadline, Number, Search, FireIndex, Gauges };
 
     public string Type { get; set; } = "";
     public string? Text { get; set; }
@@ -100,8 +116,23 @@ public sealed class CommandAidBlock
     /// <summary>Nur bei Type = "timer": Auswahl einer Zahl in der Uhr, z. B. der Kraefteansatz in Gruppen.</summary>
     [JsonPropertyName("number")]
     public CommandAidNumber? Choice { get; set; }
+    /// <summary>Nur bei Type = "search".</summary>
+    public List<CommandAidEntry> Entries { get; set; } = new();
     /// <summary>Nur bei Type = "checklist".</summary>
     public CommandAidChecklist? List { get; set; }
+}
+
+/// <summary>Stand und Anzahl der Karten zum Graslandfeuerindex, die erste gilt fuer heute.</summary>
+public sealed record FireIndexInfo(DateTimeOffset Issued, int Maps);
+
+/// <summary>Letzte Wasserstaende und wann sie abgerufen wurden.</summary>
+public sealed record GaugeReadings(DateTimeOffset CheckedAt, List<GaugeReading> Gauges);
+
+/// <param name="Time">Zeitpunkt der Messung.</param>
+public sealed record GaugeReading(string Station, string Value, string Unit, DateTimeOffset? Time)
+{
+    /// <summary>Das Portal nennt auch Pegel, die seit Stunden oder Monaten nichts mehr melden.</summary>
+    public bool IsOld(DateTimeOffset now) => now - Time > TimeSpan.FromHours(3);
 }
 
 public sealed class CommandAidNumber

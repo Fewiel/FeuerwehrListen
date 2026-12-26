@@ -1,0 +1,33 @@
+@using FeuerwehrListen.Client.Models
+@inject CommandAidService Aid
+
+@* Pegelstaende aus dem Hochwasserportal NRW: letzter Wert und Messzeit je Pegel. *@
+@if (_loading) { <p>Pegel werden geladen …</p> }
+else if (_readings is null) { <p>Die Pegelstände sind gerade nicht abrufbar. Mit Netz erneut öffnen.</p> }
+else
+{
+    <p class="text-muted mb-2">Abgerufen: @Time(_readings.CheckedAt) Uhr</p>
+    <CommandAidFacts Rows="Gauges.Select(g => new CommandAidRow { Label = g.Label, Text = Reading(g.Text) }).ToList()" />
+}
+
+@code {
+    /// <summary>Label = Name des Pegels, Text = Stationsnummer.</summary>
+    [Parameter, EditorRequired] public List<CommandAidRow> Gauges { get; set; } = default!;
+
+    private GaugeReadings? _readings;
+    private bool _loading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _readings = await Aid.GetGaugesAsync();
+        _loading = false;
+    }
+
+    private string Reading(string? station)
+    {
+        var gauge = _readings!.Gauges.FirstOrDefault(g => g.Station == station);
+        return gauge is null ? "zurzeit kein Wert" : $"{gauge.Value} {gauge.Unit}{(gauge.Time is { } time ? $", {Time(time)} Uhr{(gauge.IsOld(DateTimeOffset.UtcNow) ? " – Messwert veraltet" : "")}" : "")}";
+    }
+
+    private static string Time(DateTimeOffset time) => time.ToLocalTime().ToString("dd.MM.yyyy, HH:mm");
+}

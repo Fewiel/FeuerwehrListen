@@ -1,8 +1,25 @@
 @using FeuerwehrListen.Client.Models
+@inherits NotesComponent
 @implements IAsyncDisposable
 @inject IJSRuntime JS
 
-@* Karte mit Nordpfeil, Quellenangabe und Zoom; ChildContent steht oben links (Wind). *@
+@* Auf der Karte selbst liegt nichts: Ortsarten, Wind (ChildContent) und Nordpfeil stehen darueber, Quellen und Tasten darunter. *@
+@if (Listed is { Count: > 0 } listed)
+{
+    <div class="ca-kinds ca-noprint" role="group" aria-label="Orte in der Karte">
+        @foreach (var kind in listed)
+        {
+            var shown = Kinds.Shows(kind.Id);
+            <button type="button" role="checkbox" aria-checked="@(shown ? "true" : "false")" class="@(shown ? "" : "off")" @onclick="() => ToggleKindAsync(kind.Id)">
+                <span style="background:@(shown ? kind.Color : "#bbb");">@kind.Letter</span>@kind.Title
+            </button>
+        }
+    </div>
+}
+<div class="ca-map-head">
+    <div>@ChildContent</div>
+    <div class="fw-bold" role="img" aria-label="Nordpfeil, Norden ist oben">N<svg width="14" height="26" viewBox="0 0 18 34" aria-hidden="true"><path d="M9 0L18 34L9 26.5L0 34Z" fill="#003B70" /></svg></div>
+</div>
 <div class="ca-map">
     <canvas id="@_id" role="img" aria-label="Karte von @Map.Name und Umgebung, Norden ist oben"></canvas>
     @if (_failed)
@@ -10,24 +27,60 @@
         <div class="ca-map-note">Die Karte konnte nicht geladen werden. <button class="btn btn-sm btn-secondary mt-2" @onclick="Attach">Erneut versuchen</button></div>
     }
     else if (!_ready) { <div class="ca-map-note"><em>Karte wird geladen…</em></div> }
-    <div class="ca-map-box" style="top:8px;left:8px;">@ChildContent</div>
-    <div class="ca-map-box text-center fw-bold" style="top:8px;right:8px;" role="img" aria-label="Nordpfeil">
-        N<br /><svg width="16" height="28" viewBox="0 0 18 34" aria-hidden="true"><path d="M9 0L18 34L9 26.5L0 34Z" fill="#003B70" /></svg>
-    </div>
-    <div class="ca-map-zoom ca-noprint">
-        <button class="btn btn-light border" aria-label="Karte vergrößern" @onclick="() => Zoom(1.6)">+</button>
-        <button class="btn btn-light border" aria-label="Karte verkleinern" @onclick="() => Zoom(1 / 1.6)">−</button>
-    </div>
-    <div class="ca-map-source">@Map.Source</div>
 </div>
+<div class="ca-map-source">@Map.Source@if (MoreSources is not null) { <br />@MoreSources }</div>
+<div class="ca-map-tools ca-noprint">
+    @if (_critical.Count > 0)
+    {
+        <button type="button" class="ca-map-critical @(ShowsCritical ? "on" : "")" role="switch" aria-checked="@(ShowsCritical ? "true" : "false")" @onclick="ToggleCriticalAsync">Kritische Infrastruktur</button>
+    }
+    @if (Listed.Count > 0)
+    {
+        var none = !Listed.Any(k => Kinds.Shows(k.Id));
+        <button type="button" class="ca-map-all" @onclick="() => ShowAllAsync(none)">@(none ? "Alle einblenden" : "Alle ausblenden")</button>
+    }
+    <div class="ca-map-zoom">
+        <button type="button" class="btn btn-light border" aria-label="Karte verkleinern" @onclick="() => Zoom(1 / 1.6)">−</button>
+        <button type="button" class="btn btn-light border" aria-label="Karte vergrößern" @onclick="() => Zoom(1.6)">+</button>
+    </div>
+</div>
+@if (_site is { } site && !DrawsPlaces)
+{
+    <section class="ca-site ca-panel mt-2 mb-0">
+        <div class="d-flex justify-content-between align-items-start" style="gap:12px;">
+            <div style="min-width:0;"><b>@site.Name</b><div>@site.Info</div></div>
+            <button class="btn btn-link p-0 ca-noprint" style="min-height:44px;" @onclick="CloseSiteAsync">Schließen</button>
+        </div>
+        @if (SiteDetails is not null) { <div class="fw-bold">@SiteDetails</div> }
+        @foreach (var note in site.Notes) { <div>@note</div> }
+    </section>
+}
+@if (Listed.Any(k => Kinds.Shows(k.Id)))
+{
+    <div class="ca-site ca-letters mt-2 d-none d-print-flex">
+        @foreach (var kind in Listed.Where(k => Kinds.Shows(k.Id))) { <span><i style="background:@kind.Color;">@kind.Letter</i>@kind.Title</span> }
+    </div>
+}
 
 <style>
     .ca-map { position: relative; border: 1px solid #003B70; background: #F6F4EE; user-select: none; -webkit-user-select: none; }
     .ca-map canvas { display: block; width: 100%; height: 56vh; min-height: 300px; cursor: grab; }
-    .ca-map-box { position: absolute; background: rgba(255,255,255,.92); border: 1px solid #003B70; color: #003B70; padding: 4px 8px; font-size: .8rem; line-height: 1.3; pointer-events: none; }
-    .ca-map-zoom { position: absolute; right: 8px; bottom: 26px; display: flex; flex-direction: column; gap: 8px; }
-    .ca-map-zoom button { width: 48px; height: 48px; font-size: 1.4rem; line-height: 1; }
-    .ca-map-source { position: absolute; left: 0; bottom: 0; background: rgba(255,255,255,.85); padding: 1px 4px; font-size: 9px; line-height: 11px; }
+    .ca-map-head, .ca-map-tools { display: flex; align-items: center; gap: 8px; color: #003B70; }
+    .ca-map-head { justify-content: space-between; margin-bottom: 4px; font-size: .8rem; line-height: 1.3; }
+    .ca-map-head [role=img].fw-bold { display: flex; align-items: center; gap: 5px; font-size: .95rem; }
+    .ca-map-tools { flex-wrap: wrap; } /* schmale Handys */
+    .ca-map-zoom { display: flex; gap: 8px; margin-left: auto; }
+    .ca-map-tools .btn { flex: none; width: 48px; height: 48px; font-size: 1.4rem; line-height: 1; }
+    .ca-map-critical, .ca-map-all { min-height: 48px; padding: 0 10px; line-height: 1.2; background: #fff; border: 1px solid #003B70; color: #003B70; font-size: .85rem; font-weight: 600; }
+    .ca-map-critical.on { background: #003B70; color: #fff; }
+    .ca-map-source { padding: 1px 0 6px; font-size: 9px; line-height: 11px; }
+    .ca-kinds { display: flex; overflow-x: auto; gap: 4px; margin-bottom: 4px; }
+    .ca-kinds button { display: flex; align-items: center; flex: none; gap: 6px; min-height: 44px; padding: 0 6px; background: none; border: 0; white-space: nowrap; font-size: .9rem; }
+    .ca-kinds button.off { color: #6b6b6b; text-decoration: line-through; }
+    .ca-kinds span { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; color: #fff; font-weight: 700; font-size: .8rem; }
+    .ca-letters { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: .85rem; }
+    .ca-letters span { display: inline-flex; align-items: center; gap: 5px; }
+    .ca-letters i { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%; color: #fff; font-style: normal; font-weight: 700; font-size: .75rem; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
     .ca-map-note { position: absolute; top: 40%; left: 10%; right: 10%; text-align: center; }
     @@media print { 
         .ca-map { width: -webkit-fit-content; width: fit-content; margin: 0 auto; break-inside: avoid; }
@@ -40,18 +93,135 @@
     public sealed record Marker(double X, double Y, string Color, string Letter);
     public sealed record Numbered(double X, double Y, int Number);
     public sealed record Overlay(IEnumerable<Marker> Places, Marker? Selected, int Radius, IEnumerable<Numbered> Staging, IEnumerable<Numbered> Care,
-        IEnumerable<MapPoint>? Plume, MapPoint? Source, int Danger, IEnumerable<MapPoint> Hit);
+        IEnumerable<MapPoint>? Plume, MapPoint? Source, int Danger, IEnumerable<MapPoint> Hit)
+    {
+        public static readonly Overlay Empty = new(Array.Empty<Marker>(), null, 0, Array.Empty<Numbered>(), Array.Empty<Numbered>(), null, null, 0, Array.Empty<MapPoint>());
+
+        /// <summary>Lagedarstellung; ist sie gesetzt, wird nur sie gezeichnet.</summary>
+        public Sketch? Sketch { get; init; }
+        /// <summary>Wassertiefen unter der Schrift der Karte.</summary>
+        public Rain? Rain { get; init; }
+        /// <summary>Schlauchleitung mit ihren Pumpen.</summary>
+        public Relay? Relay { get; init; }
+        /// <summary>Kritische Infrastruktur, setzt <see cref="MapCanvas"/> selbst; Site ist der angetippte Ort.</summary>
+        public IEnumerable<Marker> Sites { get; init; } = Array.Empty<Marker>();
+        public Marker? Site { get; init; }
+        /// <summary>Strecke des Pendelverkehrs.</summary>
+        public Shuttle? Shuttle { get; init; }
+    }
+    /// <param name="Pumps">Standorte in der Reihenfolge des Wassers.</param>
+    public sealed record Relay(IEnumerable<MapPoint> Course, IEnumerable<MapPoint> Pumps, IEnumerable<MapPoint> Between, MapPoint? Source, MapPoint? Target);
+    /// <param name="Out">Hinweg in Fahrtrichtung.</param>
+    /// <param name="Meeting">Abschnitte, auf denen sich Fahrzeuge begegnen.</param>
+    public sealed record Shuttle(IEnumerable<MapPoint> Out, IEnumerable<MapPoint> Back, IEnumerable<IEnumerable<MapPoint>> Meeting, MapPoint? Source, MapPoint? Target);
+    /// <param name="Url">Anfang der Adresse, dahinter kommt "i_j.webp".</param>
+    public sealed record RainTiles(string Url, int Edge, IEnumerable<int[]> Tiles);
+    public sealed record Rain(RainTiles Detail, RainTiles Overview);
+    /// <summary>Ergebnisse von <see cref="RainDepthAsync"/> neben dem Index der Tiefe, wie in command-map.js.</summary>
+    public const int NoWater = -1, NoTile = -2;
+    public sealed record Symbol(double X, double Y, string Name, string Top, string Bottom);
+    public sealed record Shape(string Kind, IEnumerable<MapPoint> Points, int Radius, string Color, bool Dashed, string Label, string Leader);
+    /// <param name="SelectedSymbol">Index des gewaehlten Zeichens, -1 = keins. Gewaehltes laesst sich ziehen.</param>
+    public sealed record Sketch(IEnumerable<Symbol> Symbols, IEnumerable<Shape> Shapes, int SelectedSymbol, int SelectedShape);
 
     [Parameter, EditorRequired] public CommandAidMap Map { get; set; } = default!;
     [Parameter, EditorRequired] public Overlay Content { get; set; } = default!;
     /// <summary>Angetippter Punkt und Meter je Pixel.</summary>
     [Parameter] public EventCallback<(MapPoint At, double MetersPerPixel)> OnTap { get; set; }
+    /// <summary>Gewaehltes Zeichen (Index 0) bzw. Punkt der gewaehlten Zeichnung wurde gezogen.</summary>
+    [Parameter] public EventCallback<(int Index, MapPoint At)> OnMove { get; set; }
+    /// <summary>Die Karte steht, <see cref="FocusAsync"/> wirkt ab jetzt.</summary>
+    [Parameter] public EventCallback OnReady { get; set; }
+    /// <summary>Quellenangabe weiterer Daten in der Karte.</summary>
+    [Parameter] public string? MoreSources { get; set; }
+    /// <summary>Taste "Kritische Infrastruktur" oder eine Ortsart wurde umgeschaltet.</summary>
+    [Parameter] public EventCallback OnKinds { get; set; }
+    /// <summary>Ort der kritischen Infrastruktur angetippt, null = geschlossen. <see cref="OnTap"/> bleibt dann aus.</summary>
+    [Parameter] public EventCallback<CommandAidPlace?> OnSite { get; set; }
+    /// <summary>Zusatz zum angetippten Ort.</summary>
+    [Parameter] public string? SiteDetails { get; set; }
+    /// <summary>Die Orte der Karte (<see cref="CommandAidMap.Places"/>) sind immer dabei, nicht nur ueber die Taste.</summary>
+    [Parameter] public bool HasPlaces { get; set; }
+    /// <summary>Die Seite zeichnet und waehlt alle Orte selbst, hier bleibt nur die Taste.</summary>
+    [Parameter] public bool DrawsPlaces { get; set; }
+    /// <summary>Der Tipp gilt der Lage und nicht dem Ort darunter, z. B. beim Zeichnen.</summary>
+    [Parameter] public bool IgnoresSites { get; set; }
+    /// <summary>false = ohne die Taste "Kritische Infrastruktur".</summary>
+    [Parameter] public bool OffersCritical { get; set; } = true;
     [Parameter] public RenderFragment? ChildContent { get; set; }
 
     private readonly string _id = "karte-" + Guid.NewGuid().ToString("N");
     private DotNetObjectReference<MapCanvas>? _self;
+    /// <summary>So nah (in Pixeln) muss man einen Ort treffen.</summary>
+    public const int Reach = 26;
+    private List<CommandAidPlace> _critical = new();
+    private CommandAidPlace? _site;
     private bool _ready;
     private bool _failed;
+
+    private MapKinds Kinds => new(Notes, Map);
+    private bool ShowsCritical => _critical.Count > 0 && Kinds.ShowsCritical;
+    /// <summary>Ortsarten, die gerade zur Wahl stehen.</summary>
+    private List<CommandAidPlaceKind> Listed => Map.Kinds.Where(k => HasPlaces && Map.Places.Any(p => p.Kind == k.Id) || ShowsCritical && _critical.Any(p => p.Kind == k.Id)).ToList();
+    private IEnumerable<CommandAidPlace> Sites
+    {
+        get
+        {
+            var kinds = Kinds;
+            return _critical.Where(p => kinds.Shows(p.Kind));
+        }
+    }
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        _critical = OffersCritical ? Map.Infrastructure().ToList() : new();
+    }
+
+    protected override void OnParametersSet()
+    {
+        if (_site is not null && (DrawsPlaces || !Sites.Contains(_site))) _site = null;
+    }
+
+    private Marker Mark(CommandAidPlace place)
+    {
+        var (at, kind) = (MapGeometry.At(Map, place), Map.Kind(place)!);
+        return new(at.X, at.Y, kind.Color, kind.Letter);
+    }
+
+    private Overlay WithSites() => !ShowsCritical || DrawsPlaces ? Content : Content with { Sites = Sites.Where(p => p != _site).Select(Mark), Site = _site is null ? null : Mark(_site) };
+
+    private async Task ToggleCriticalAsync()
+    {
+        await Kinds.ShowCriticalAsync(!ShowsCritical);
+        await CloseSiteAsync();
+        await OnKinds.InvokeAsync();
+    }
+
+    private async Task ToggleKindAsync(string kind)
+    {
+        await Kinds.ToggleAsync(kind);
+        await KindsChangedAsync();
+    }
+
+    private async Task ShowAllAsync(bool show)
+    {
+        await Kinds.SetAsync(Listed.Select(k => k.Id), show);
+        await KindsChangedAsync();
+    }
+
+    private async Task KindsChangedAsync()
+    {
+        if (_site is not null && !Kinds.Shows(_site.Kind)) await CloseSiteAsync();
+        await OnKinds.InvokeAsync();
+    }
+
+    private Task CloseSiteAsync()
+    {
+        if (_site is null) return Task.CompletedTask;
+        _site = null;
+        return OnSite.InvokeAsync(null);
+    }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -60,7 +230,7 @@
             _self = DotNetObjectReference.Create(this);
             await Attach();
         }
-        else await JS.InvokeVoidAsync("commandMap.overlay", _id, Content);
+        else await JS.InvokeVoidAsync("commandMap.overlay", _id, WithSites());
     }
 
     private async Task Attach()
@@ -70,17 +240,52 @@
         _ready = await JS.InvokeAsync<bool>("commandMap.attach", _id, CommandAidService.FileUrl(Map.File), Map.Name, _self);
         _failed = !_ready;
         StateHasChanged(); // danach zeichnet OnAfterRender die Orte
+        if (_ready) await OnReady.InvokeAsync();
     }
 
     [JSInvokable]
-    public Task Tapped(double x, double y, double metersPerPixel) => OnTap.InvokeAsync((new MapPoint(x, y), metersPerPixel));
+    public async Task Tapped(double x, double y, double metersPerPixel)
+    {
+        var at = new MapPoint(x, y);
+        double Away(CommandAidPlace place) => MapGeometry.At(Map, place).DistanceTo(at);
+        if (ShowsCritical && !DrawsPlaces && !IgnoresSites && Sites.MinBy(Away) is { } near && Away(near) <= Reach * metersPerPixel)
+        {
+            _site = near;
+            StateHasChanged();
+            await OnSite.InvokeAsync(near);
+            return;
+        }
+        await CloseSiteAsync();
+        StateHasChanged();
+        await OnTap.InvokeAsync((at, metersPerPixel));
+    }
+
+    [JSInvokable]
+    public Task Moved(int index, double x, double y) => OnMove.InvokeAsync((index, new MapPoint(x, y)));
 
     public ValueTask FocusAsync(MapPoint at, int radius) => JS.InvokeVoidAsync("commandMap.focus", _id, at.X, at.Y, radius);
+
+    /// <summary>Zeigt alle Punkte auf einmal.</summary>
+    public Task ShowAsync(IReadOnlyCollection<MapPoint> points)
+    {
+        if (points.Count == 0) return Task.CompletedTask;
+        var (left, right, top, bottom) = (points.Min(p => p.X), points.Max(p => p.X), points.Min(p => p.Y), points.Max(p => p.Y));
+        return FocusAsync(new((left + right) / 2, (top + bottom) / 2), (int)Math.Max(300, Math.Max(right - left, bottom - top) / 2 * 1.15)).AsTask();
+    }
+
+    /// <summary>Index der Farbe an der Stelle, <see cref="NoWater"/>, <see cref="NoTile"/> oder -3, wenn die Kachel nicht ladbar ist.</summary>
+    public ValueTask<int> RainDepthAsync(RainTiles tiles, MapPoint at, IEnumerable<string> colors) => JS.InvokeAsync<int>("commandMap.rainDepth", tiles, at.X, at.Y, colors);
+
+    /// <summary>Tiefste Stufe direkt am Gebaeude an der Stelle, ohne Grundriss im Umkreis. Depth wie bei <see cref="RainDepthAsync"/>.</summary>
+    public ValueTask<RainAround> RainAroundAsync(RainTiles tiles, MapPoint at, IEnumerable<string> colors, double beside, int around) =>
+        JS.InvokeAsync<RainAround>("commandMap.rainAround", _id, tiles, at.X, at.Y, colors, beside, around);
+    public sealed record RainAround(int Depth, bool Building);
 
     private ValueTask Zoom(double factor) => JS.InvokeVoidAsync("commandMap.zoom", _id, factor);
 
     public async ValueTask DisposeAsync()
     {
+        Dispose();
         try { await JS.InvokeVoidAsync("commandMap.detach", _id); }
         catch (Exception ex) when (ex is JSDisconnectedException or InvalidOperationException) { /* Verbindung schon weg bzw. nie gerendert */ }
         _self?.Dispose();

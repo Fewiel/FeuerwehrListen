@@ -20,6 +20,8 @@
     {
         <h1 style="font-size:1.4rem;font-weight:700;margin:4px 0 14px;">Hallo, @_me.FirstName</h1>
 
+        <DutyBanner OnlyCurrent />
+
         @if (_askPush)
         {
             <section class="fwm-card" style="border-left:6px solid #1D4E89;">
@@ -48,19 +50,6 @@
             </div>
             <i class="bi bi-chevron-right" style="color:#5C5853;"></i>
         </a>
-
-        @if (_duty is not null)
-        {
-            <a href="/einsatzfuehrungsdienst" class="fwm-card" style="display:flex;align-items:center;text-decoration:none;color:inherit;">
-                <i class="bi bi-person-badge" style="font-size:1.4rem;color:#C8102E;margin-right:12px;"></i>
-                <div style="flex:1;min-width:0;">
-                    <div class="fwm-label">Einsatzführungsdienst</div>
-                    <div style="font-weight:600;">@DutyName</div>
-                    @if (_duty.Current is { } duty) { <div style="font-size:.85rem;color:#5C5853;">bis @duty.End.ToString("HH:mm") Uhr@(_duty.Failed ? $" · Stand {_duty.LoadedAt:dd.MM. HH:mm}" : "")</div> }
-                </div>
-                <i class="bi bi-chevron-right" style="color:#5C5853;"></i>
-            </a>
-        }
 
         @if (_ctx?.Modules.CommandAid == true)
         {
@@ -151,7 +140,6 @@
     private MeDto? _me;
     private OverviewDto? _overview;
     private FeuerwehrListen.Client.Models.AppContextDto? _ctx;
-    private FeuerwehrListen.Client.Models.DutyRosterDto? _duty;
     private bool _loadError;
 
     [Inject] private FeuerwehrListen.Client.Services.AppContextService AppCtx { get; set; } = default!;
@@ -168,10 +156,6 @@
         : !_me.HasPhoto ? "Lichtbild fehlt – im Profil hochladen"
         : "nicht gültig";
 
-    private string DutyName => !_duty!.Available ? "Dienstplan nicht abrufbar"
-        : _duty.Current is null ? "Kein Dienst im Plan"
-        : _duty.Current.Person ?? "Niemand eingetragen";
-
     protected override async Task OnInitializedAsync()
     {
         try
@@ -182,12 +166,6 @@
         }
         catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.Unauthorized) { /* AuthGuard leitet um */ }
         catch { _loadError = true; }
-        // Zuletzt und getrennt: der Dienstplan kommt von aussen und darf die Startseite nicht aufhalten.
-        if (_me?.IsMember == true && _ctx?.Modules.DutyRoster == true)
-        {
-            StateHasChanged();
-            try { _duty = await Http.GetFromJsonAsync<FeuerwehrListen.Client.Models.DutyRosterDto>("client-api/duty-roster"); } catch { /* Kachel bleibt weg */ }
-        }
     }
 
     private record CardDto(bool Issued, bool Valid, DateTime? ValidUntil, bool Revoked, bool HasPhoto, string? CheckUrl);

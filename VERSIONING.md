@@ -79,3 +79,29 @@ Beim Erhöhen von MAJOR/MINOR wird der rechte Teil auf 0 gesetzt.
 * **3.19.2** – Führungshilfen: Keule erst mit eingetragenem Schutzabstand, Lageübersicht zeigt jede
   Checkliste samt Textfeld, Telefonnummern mit „(0)“ wählen richtig, Auswahlfelder der Karte passen
   aufs Handy; alte Sitzungen bleiben beim Umstellen der Passwort-Hashes angemeldet
+* **3.20.0** – Führungshilfen: Versorgungsrechner nach eigenen Richtwerten und Suchfeld über viele Einträge
+  (z. B. Kurzwahlen der Rufgruppen je Kreis), lange Seitentitel brechen auf dem Handy um
+* **3.21.0** – Führungshilfen: Karten des Graslandfeuerindex vom Deutschen Wetterdienst
+* **3.22.0** – Führungshilfen: Lagedarstellung nach dem Vorbild von LAGEskizze: taktische Zeichen und Zeichnungen auf
+  der Karte, mehrere Lagen, Export/Import und Druck
+* **3.22.1** – Führungshilfen: Lagedarstellung als Reiter der Karte statt als eigene Seite
+* **3.22.2** – Führungshilfen: Umkreis auf der Karte um jede beliebige Stelle, nicht nur um hinterlegte Orte
+* **3.22.3** – Führungshilfen: Druck der Lagedarstellung zeigt nur die Karte
+* **3.23.0** – Führungshilfen: Pegelstände aus dem Hochwasserportal NRW
+* **3.24.0** – Führungshilfen: aktueller und nächster EFD oben im Hauptmenü, bei jedem Öffnen frisch aus dem Dienstplan
+* **3.25.0** – Führungshilfen: örtliche Fahrzeuge in der Lagedarstellung mit eigenem Suchfeld
+* **3.26.0** – Führungshilfen: räumliche Einsatzabschnitte in der Lagedarstellung
+* **3.27.0** – Führungshilfen: Starkregenkarte mit Regler für die Regenmenge
+* **3.27.1** – Führungshilfen: Starkregenkarte nennt Stellen außerhalb des berechneten Gebiets
+* **3.28.0** – Führungshilfen: Planer für die Wasserförderung über lange Wegstrecke (Schläuche, Pumpen, Höhenprofil)
+* **3.29.0** – Führungshilfen: Planer für den Pendelverkehr (Strecke, Umlaufzeit, Wassermenge)
+* **3.30.0** – Führungshilfen: kritische Infrastruktur in allen Karten, kürzere Texte in den Einsatzwerkzeugen
+* **3.31.0** – Aktueller Einsatzführungsdienst auf „Mein Bereich“ und „Offene Listen“
+* **3.31.1** – Führungshilfen: Wasserförderung und Pendelverkehr ohne die Taste „Kritische Infrastruktur“
+* **3.32.0** – Führungshilfen: Karten ohne Bedienelemente auf der Karte, Orte einzeln und alle zusammen ausblendbar
+* **3.32.1** – Führungshilfen: „Kritische Infrastruktur“ merkt sich ihre eigene Auswahl der Ortsarten
+* **3.32.2** – Führungshilfen: Einsatzstelle lässt sich auch auf kritische Infrastruktur setzen, Ausdruck zum
+  Pendelverkehr nennt das vorbelegte Tempo richtig, nicht speicherbare Lage bleibt beim Reiterwechsel erhalten,
+  Import prüft Wege- und Höhendatei, alte Pegelwerte sind gekennzeichnet
+* **3.32.3** – Führungshilfen: „Alle ausblenden“ steht unter der Karte neben „Kritische Infrastruktur“
+* **3.32.4** – Führungshilfen: Tasten unter der Karte brechen auf schmalen Handys um, statt über den Rand zu ragen
