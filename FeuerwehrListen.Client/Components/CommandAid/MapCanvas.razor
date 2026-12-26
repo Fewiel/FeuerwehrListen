@@ -34,7 +34,7 @@
 <div class="ca-map-tools ca-noprint">
     @if (_critical.Count > 0)
     {
-        <button type="button" class="ca-map-critical @(_showsCritical ? "on" : "")" role="switch" aria-checked="@(_showsCritical ? "true" : "false")" @onclick="ToggleCriticalAsync">Kritische Infrastruktur</button>
+        <button type="button" class="ca-map-critical @(ShowsCritical ? "on" : "")" role="switch" aria-checked="@(ShowsCritical ? "true" : "false")" @onclick="ToggleCriticalAsync">Kritische Infrastruktur</button>
     }
     <button type="button" class="btn btn-light border ms-auto" aria-label="Karte verkleinern" @onclick="() => Zoom(1 / 1.6)">−</button>
     <button type="button" class="btn btn-light border" aria-label="Karte vergrößern" @onclick="() => Zoom(1.6)">+</button>
@@ -128,8 +128,8 @@
     [Parameter] public EventCallback OnReady { get; set; }
     /// <summary>Quellenangabe weiterer Daten in der Karte.</summary>
     [Parameter] public string? MoreSources { get; set; }
-    /// <summary>Taste "Kritische Infrastruktur" oder eine Ortsart wurde umgeschaltet; der Wert gilt fuer die Taste.</summary>
-    [Parameter] public EventCallback<bool> OnCritical { get; set; }
+    /// <summary>Taste "Kritische Infrastruktur" oder eine Ortsart wurde umgeschaltet.</summary>
+    [Parameter] public EventCallback OnKinds { get; set; }
     /// <summary>Ort der kritischen Infrastruktur angetippt, null = geschlossen. <see cref="OnTap"/> bleibt dann aus.</summary>
     [Parameter] public EventCallback<CommandAidPlace?> OnSite { get; set; }
     /// <summary>Zusatz zum angetippten Ort.</summary>
@@ -149,14 +149,14 @@
     /// <summary>So nah (in Pixeln) muss man einen Ort treffen.</summary>
     public const int Reach = 26;
     private List<CommandAidPlace> _critical = new();
-    private bool _showsCritical;
     private CommandAidPlace? _site;
     private bool _ready;
     private bool _failed;
 
-    private MapKinds Kinds => new(Notes);
+    private MapKinds Kinds => new(Notes, Map);
+    private bool ShowsCritical => _critical.Count > 0 && Kinds.ShowsCritical;
     /// <summary>Ortsarten, die gerade zur Wahl stehen.</summary>
-    private List<CommandAidPlaceKind> Listed => Map.Kinds.Where(k => HasPlaces && Map.Places.Any(p => p.Kind == k.Id) || _showsCritical && _critical.Any(p => p.Kind == k.Id)).ToList();
+    private List<CommandAidPlaceKind> Listed => Map.Kinds.Where(k => HasPlaces && Map.Places.Any(p => p.Kind == k.Id) || ShowsCritical && _critical.Any(p => p.Kind == k.Id)).ToList();
     private IEnumerable<CommandAidPlace> Sites
     {
         get
@@ -183,15 +183,13 @@
         return new(at.X, at.Y, kind.Color, kind.Letter);
     }
 
-    private Overlay WithSites() => !_showsCritical || DrawsPlaces ? Content : Content with { Sites = Sites.Where(p => p != _site).Select(Mark), Site = _site is null ? null : Mark(_site) };
+    private Overlay WithSites() => !ShowsCritical || DrawsPlaces ? Content : Content with { Sites = Sites.Where(p => p != _site).Select(Mark), Site = _site is null ? null : Mark(_site) };
 
     private async Task ToggleCriticalAsync()
     {
-        _showsCritical = !_showsCritical;
+        await Kinds.ShowCriticalAsync(!ShowsCritical);
         await CloseSiteAsync();
-        // Eingeschaltet sind alle Arten da, auch vorher ausgeblendete.
-        if (_showsCritical) await Kinds.ShowAsync(_critical.Select(p => p.Kind!));
-        await OnCritical.InvokeAsync(_showsCritical);
+        await OnKinds.InvokeAsync();
     }
 
     private async Task ToggleKindAsync(string kind)
@@ -202,15 +200,14 @@
 
     private async Task ShowAllAsync(bool show)
     {
-        var ids = Listed.Select(k => k.Id);
-        await (show ? Kinds.ShowAsync(ids) : Kinds.HideAsync(ids));
+        await Kinds.SetAsync(Listed.Select(k => k.Id), show);
         await KindsChangedAsync();
     }
 
     private async Task KindsChangedAsync()
     {
         if (_site is not null && !Kinds.Shows(_site.Kind)) await CloseSiteAsync();
-        await OnCritical.InvokeAsync(_showsCritical);
+        await OnKinds.InvokeAsync();
     }
 
     private Task CloseSiteAsync()
@@ -245,7 +242,7 @@
     {
         var at = new MapPoint(x, y);
         double Away(CommandAidPlace place) => MapGeometry.At(Map, place).DistanceTo(at);
-        if (_showsCritical && !DrawsPlaces && !IgnoresSites && Sites.MinBy(Away) is { } near && Away(near) <= Reach * metersPerPixel)
+        if (ShowsCritical && !DrawsPlaces && !IgnoresSites && Sites.MinBy(Away) is { } near && Away(near) <= Reach * metersPerPixel)
         {
             _site = near;
             StateHasChanged();

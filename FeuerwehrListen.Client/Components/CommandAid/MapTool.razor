@@ -18,7 +18,7 @@ else if (Notes.Loaded)
     var care = _selected is null ? new() : MapGeometry.Nearby(Map, _selected, Map.Care, Radius);
     var hit = plume is null ? new() : Map.Places.Concat(Map.CriticalPlaces).Select(p => (Place: p, At: At(p))).Where(p => plume.Covers(p.At)).OrderBy(p => plume.Source.DistanceTo(p.At)).ToList();
 
-    <MapCanvas @ref="_canvas" Map="Map" OnTap="Tap" OnCritical="ShowCritical" HasPlaces DrawsPlaces="!IsSpread" Content="Draw(input, plume, staging, care, hit.Select(h => h.At))">
+    <MapCanvas @ref="_canvas" Map="Map" OnTap="Tap" OnKinds="KindsChanged" HasPlaces DrawsPlaces="!IsSpread" Content="Draw(input, plume, staging, care, hit.Select(h => h.At))">
         @if (Hour is { } hour)
         {
             <div class="d-flex align-items-center" style="gap:10px;">
@@ -53,7 +53,6 @@ else if (Notes.Loaded)
     private readonly CancellationTokenSource _stop = new();
     private MapCanvas? _canvas;
     private CommandAidPlace? _selected;
-    private bool _critical;
     private View _view;
     private List<WindHour>? _wind;
 
@@ -86,10 +85,10 @@ else if (Notes.Loaded)
         if (view != View.Places) _selected = null;
     }
 
-    private void ShowCritical(bool critical)
+    private void KindsChanged()
     {
-        _critical = critical;
-        if (_selected is not null && (!new MapKinds(Notes).Shows(_selected.Kind) || !critical && Map.CriticalPlaces.Contains(_selected))) _selected = null;
+        var kinds = new MapKinds(Notes, Map);
+        if (_selected is not null && (!kinds.Shows(_selected.Kind) || !kinds.ShowsCritical && Map.CriticalPlaces.Contains(_selected))) _selected = null;
     }
 
     private MapPoint At(CommandAidPlace place) => MapGeometry.At(Map, place);
@@ -106,8 +105,8 @@ else if (Notes.Loaded)
     {
         get
         {
-            var kinds = new MapKinds(Notes);
-            return Map.Places.Concat(_critical && !IsSpread ? Map.CriticalPlaces : Enumerable.Empty<CommandAidPlace>()).Where(p => kinds.Shows(p.Kind));
+            var kinds = new MapKinds(Notes, Map);
+            return Map.Places.Concat(kinds.ShowsCritical && !IsSpread ? Map.CriticalPlaces : Enumerable.Empty<CommandAidPlace>()).Where(p => kinds.Shows(p.Kind));
         }
     }
 

@@ -36,14 +36,33 @@ public class CommandMapTests
     [Test]
     public async Task Ausgeblendete_Ortsarten_gelten_fuer_jede_Karte()
     {
-        var notes = new OperationNotes(new NoBrowser());
-        await new MapKinds(notes).HideAsync(new[] { "schule", "laden" });
-        await new MapKinds(notes).ToggleAsync("laden");
-        var kinds = new MapKinds(notes);
+        var (notes, map) = (new OperationNotes(new NoBrowser()), KindsMap());
+        await new MapKinds(notes, map).SetAsync(new[] { "schule", "laden" }, false);
+        await new MapKinds(notes, map).ToggleAsync("laden");
+        var kinds = new MapKinds(notes, map);
         Assert.That((kinds.Shows("schule"), kinds.Shows("laden"), kinds.Shows(null)), Is.EqualTo((false, true, true)));
-        await kinds.ShowAsync(new[] { "schule" });
-        Assert.That(notes.HasAny(), Is.False);
     }
+
+    [Test]
+    public async Task Kritische_Infrastruktur_hat_ihre_eigene_Auswahl()
+    {
+        var kinds = new MapKinds(new OperationNotes(new NoBrowser()), KindsMap());
+        await kinds.SetAsync(new[] { "schule", "laden" }, false);
+        await kinds.ShowCriticalAsync(true);
+        Assert.That((kinds.Shows("schule"), kinds.Shows("laden")), Is.EqualTo((true, false)));
+        await kinds.ToggleAsync("schule");
+        await kinds.ShowCriticalAsync(false);
+        await kinds.ShowCriticalAsync(true);
+        Assert.That(kinds.Shows("schule"), Is.True, "alle kritischen Arten aus: beim Einschalten wieder da");
+        await kinds.ShowCriticalAsync(false);
+        Assert.That(kinds.Shows("schule"), Is.False);
+    }
+
+    private static CommandAidMap KindsMap() => new()
+    {
+        Kinds = { new() { Id = "schule", Critical = true }, new() { Id = "laden" } },
+        Places = { new() { Kind = "schule", Name = "Schule" }, new() { Kind = "laden", Name = "Laden" } }
+    };
 
     [Test]
     public void Zusatzort_mit_unbekannter_Art_wird_abgelehnt()
