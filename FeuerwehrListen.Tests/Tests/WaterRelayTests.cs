@@ -164,6 +164,9 @@ public class WaterRelayTests
         var errors = string.Join(" ", CommandAidValidator.Check(content, files, new HashSet<string>()));
         Assert.That(errors, Does.Contain("„hoehen.bin“ fehlt").And.Contain("Quellenangabe der Höhen"));
         Assert.Throws<FormatException>(() => new TerrainReader(new byte[20], "WEGE1"));
+        var cut = "WEGE1\0\u0008"u8.ToArray(); // kuendigt Texte an, die fehlen
+        Assert.Throws<FormatException>(() => TerrainReader.Read(() => RoadNetwork.Parse(cut)));
+        Assert.Throws<FormatException>(() => TerrainReader.Read(() => new Elevation(new byte[] { 0x1f, 0x8b, 1, 2, 3 })));
     }
 
     /// <summary>Schreibt das Dateiformat: Kennung, Nullbyte, Zahlen als Zickzack-Varint.</summary>

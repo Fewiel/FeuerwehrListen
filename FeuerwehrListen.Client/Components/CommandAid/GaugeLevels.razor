@@ -26,7 +26,7 @@ else
     private string Reading(string? station)
     {
         var gauge = _readings!.Gauges.FirstOrDefault(g => g.Station == station);
-        return gauge is null ? "zurzeit kein Wert" : $"{gauge.Value} {gauge.Unit}{(gauge.Time is { } time ? $", {Time(time)} Uhr" : "")}";
+        return gauge is null ? "zurzeit kein Wert" : $"{gauge.Value} {gauge.Unit}{(gauge.Time is { } time ? $", {Time(time)} Uhr{(gauge.IsOld(DateTimeOffset.UtcNow) ? " – Messwert veraltet" : "")}" : "")}";
     }
 
     private static string Time(DateTimeOffset time) => time.ToLocalTime().ToString("dd.MM.yyyy, HH:mm");

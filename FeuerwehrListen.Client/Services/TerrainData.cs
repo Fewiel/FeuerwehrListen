@@ -17,6 +17,17 @@ public sealed class TerrainReader
         if (_bytes.Length < _at || Encoding.ASCII.GetString(_bytes, 0, magic.Length) != magic) throw new FormatException($"Unbekannte Datei, erwartet {magic}");
     }
 
+    /// <summary>Liest eine Datei; ist sie abgeschnitten oder beschaedigt, kommt immer eine <see cref="FormatException"/>.</summary>
+    public static T Read<T>(Func<T> read)
+    {
+        try { return read(); }
+        catch (Exception ex) when (ex is IndexOutOfRangeException or ArgumentException or OverflowException or InvalidDataException or InvalidOperationException
+            or KeyNotFoundException or System.Text.Json.JsonException)
+        {
+            throw new FormatException("Die Datei ist beschädigt.", ex);
+        }
+    }
+
     private static byte[] Unzip(byte[] bytes)
     {
         using var packed = new GZipStream(new MemoryStream(bytes), CompressionMode.Decompress);

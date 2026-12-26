@@ -46,6 +46,8 @@ public sealed class SituationSketches
 
     public async Task LoadAsync()
     {
+        // Was der Browser nicht speichern konnte, steht nur hier - der alte Stand darf es nicht ersetzen.
+        if (Loaded && SaveFailed) return;
         try
         {
             var json = await _js.InvokeAsync<string?>("localStorage.getItem", StorageKey);

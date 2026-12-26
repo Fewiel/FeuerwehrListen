@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using FeuerwehrListen.Client.Models;
+using FeuerwehrListen.Client.Services;
 
 namespace FeuerwehrListen.Services;
 
@@ -93,6 +94,13 @@ public sealed class CommandAidStore
                 return (false, string.Join(" ", errors.Take(5)) + (errors.Count > 5 ? $" … und {errors.Count - 5} weitere Fehler." : ""));
             if (content.Map != null && !IsMap(Path.Combine(temp, content.Map.File)))
                 return (false, $"„{content.Map.File}“ ist keine Kartendatei (siehe tools/karte).");
+            if (content.Terrain is { } terrain)
+            {
+                if (!IsReadable(Path.Combine(temp, terrain.Roads), file => TruckNetwork.From(RoadNetwork.Parse(file))))
+                    return (false, $"„{terrain.Roads}“ ist kein lesbares Wegenetz (siehe FUEHRUNGSHILFEN.md).");
+                if (!IsReadable(Path.Combine(temp, terrain.Heights), file => new Elevation(file)))
+                    return (false, $"„{terrain.Heights}“ ist keine lesbare Höhendatei (siehe FUEHRUNGSHILFEN.md).");
+            }
 
             Swap(temp);
             _json = json;
@@ -164,6 +172,13 @@ public sealed class CommandAidStore
                 await target.WriteAsync(buffer.AsMemory(0, read));
             }
         }
+    }
+
+    private static bool IsReadable(string path, Func<byte[], object> parse)
+    {
+        var file = File.ReadAllBytes(path);
+        try { TerrainReader.Read(() => parse(file)); return true; }
+        catch (FormatException) { return false; }
     }
 
     private static bool IsMap(string path)

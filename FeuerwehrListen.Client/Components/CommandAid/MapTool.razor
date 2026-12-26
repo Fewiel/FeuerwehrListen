@@ -18,7 +18,7 @@ else if (Notes.Loaded)
     var care = _selected is null ? new() : MapGeometry.Nearby(Map, _selected, Map.Care, Radius);
     var hit = plume is null ? new() : Map.Places.Concat(Map.CriticalPlaces).Select(p => (Place: p, At: At(p))).Where(p => plume.Covers(p.At)).OrderBy(p => plume.Source.DistanceTo(p.At)).ToList();
 
-    <MapCanvas @ref="_canvas" Map="Map" OnTap="Tap" OnKinds="KindsChanged" HasPlaces DrawsPlaces="!IsSpread" Content="Draw(input, plume, staging, care, hit.Select(h => h.At))">
+    <MapCanvas @ref="_canvas" Map="Map" OnTap="Tap" OnKinds="KindsChanged" HasPlaces DrawsPlaces="!IsSpread" IgnoresSites="IsSpread" Content="Draw(input, plume, staging, care, hit.Select(h => h.At))">
         @if (Hour is { } hour)
         {
             <div class="d-flex align-items-center" style="gap:10px;">

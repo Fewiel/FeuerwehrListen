@@ -48,6 +48,26 @@ public class SituationSketchTests
     }
 
     [Test]
+    public async Task Nicht_speicherbare_Lage_uebersteht_erneutes_Laden()
+    {
+        var sketches = new SituationSketches(new FullBrowser());
+        await sketches.LoadAsync();
+        sketches.Current.Sketch.Keyword = "Brand";
+        await sketches.SaveAsync();
+        Assert.That(sketches.SaveFailed, Is.True);
+        await sketches.LoadAsync();
+        Assert.That(sketches.Current.Sketch.Keyword, Is.EqualTo("Brand"));
+    }
+
+    /// <summary>Browser, dessen Speicher voll ist.</summary>
+    private sealed class FullBrowser : IJSRuntime
+    {
+        public ValueTask<T> InvokeAsync<T>(string identifier, object?[]? args) =>
+            identifier == "localStorage.setItem" ? throw new JSException("voll") : ValueTask.FromResult(default(T)!);
+        public ValueTask<T> InvokeAsync<T>(string identifier, CancellationToken token, object?[]? args) => InvokeAsync<T>(identifier, args);
+    }
+
+    [Test]
     public void Einsatzabschnitte_werden_durchgezaehlt()
     {
         var sketch = new SituationSketch();

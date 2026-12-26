@@ -57,11 +57,19 @@ public sealed class CommandAidService
         try { return await (_roads ??= LoadAsync()); }
         catch { _roads = null; throw; }
 
-        async Task<RoadNetwork> LoadAsync() => RoadNetwork.Parse(await _http.GetByteArrayAsync(FileUrl(terrain.Roads).TrimStart('/')));
+        async Task<RoadNetwork> LoadAsync() 
+        {
+            var file = await _http.GetByteArrayAsync(FileUrl(terrain.Roads).TrimStart('/'));
+            return TerrainReader.Read(() => RoadNetwork.Parse(file));
+        }
     }
 
     /// <summary>Strassen, die ein Loeschfahrzeug befahren kann, einmal je Sitzung geladen.</summary>
-    public async Task<TruckNetwork> GetTruckRoadsAsync(CommandAidTerrain terrain) => _truckRoads ??= TruckNetwork.From(await GetRoadsAsync(terrain));
+    public async Task<TruckNetwork> GetTruckRoadsAsync(CommandAidTerrain terrain)
+    {
+        var roads = await GetRoadsAsync(terrain);
+        return _truckRoads ??= TerrainReader.Read(() => TruckNetwork.From(roads));
+    }
 
     /// <summary>Wegenetz und Hoehen, einmal je Sitzung geladen.</summary>
     public async Task<Terrain> GetTerrainAsync(CommandAidTerrain terrain)
@@ -74,7 +82,9 @@ public sealed class CommandAidService
     {
         var roads = GetRoadsAsync(terrain);
         var heights = _http.GetByteArrayAsync(FileUrl(terrain.Heights).TrimStart('/'));
-        return new(await roads, new Elevation(await heights));
+        var network = await roads;
+        var file = await heights;
+        return new(network, TerrainReader.Read(() => new Elevation(file)));
     }
 
     /// <summary>Stand der Karten zum Graslandfeuerindex; null, wenn gerade keine abrufbar sind.</summary>
