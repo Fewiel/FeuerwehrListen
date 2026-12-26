@@ -68,6 +68,7 @@ public static class CommandAidValidator
                 errors.Add($"{where}: Das Werkzeug „{page.Tool}“ gibt es nicht. Erlaubt: {string.Join(", ", CommandAidPage.Tools)}.");
             if (page.Tool == CommandAidPage.ToolReport) Target(where, page.Topic);
             if (page.Tool == CommandAidPage.ToolMap && content.Map == null) errors.Add($"{where}: Für die Karte fehlt der Abschnitt „map“.");
+            if (page.Tool == CommandAidPage.ToolHeavyRain && (content.Map == null || content.HeavyRain == null)) errors.Add($"{where}: Für die Starkregenkarte fehlt der Abschnitt „map“ oder „heavyRain“.");
             if (page.Tool == CommandAidPage.ToolSupply && content.Supply == null) errors.Add($"{where}: Für den Rechner fehlt der Abschnitt „supply“.");
             foreach (var block in page.Blocks) CheckBlock(where, block, errors, lists, Target, File);
         }
@@ -75,6 +76,7 @@ public static class CommandAidValidator
             errors.Add("supply: „liters“, „litersHours“, „coldAfter“, „warmAfter“ und „reliefAfter“ müssen größer als 0 sein, „areaTo“ mindestens „areaFrom“.");
         if (content.Supply != null && content.Supply.Units.Any(u => u.People < 1 || string.IsNullOrWhiteSpace(u.Name))) errors.Add("supply: Jede Einheit braucht „people“ und „name“.");
         if (content.Map != null) CheckMap(content.Map, errors, File, signs);
+        if (content.HeavyRain != null) CheckHeavyRain(content.HeavyRain, errors, File);
         return errors;
     }
 
@@ -105,6 +107,22 @@ public static class CommandAidValidator
         }
     }
 
+    private static void CheckHeavyRain(CommandAidHeavyRain rain, List<string> errors, Action<string, string> file)
+    {
+        const string where = "heavyRain";
+        if (rain.Steps.Count < 2 || rain.Steps.Any(s => string.IsNullOrWhiteSpace(s.Label) || string.IsNullOrWhiteSpace(s.Title) || s.Id != null && !Id.IsMatch(s.Id)))
+            errors.Add($"{where}: „steps“ braucht mindestens zwei Stufen mit „label“ und „title“; „id“ nur aus a-z, 0-9, Punkt, Binde- und Unterstrich.");
+        if (rain.Depths.Count == 0 || rain.Depths.Any(d => string.IsNullOrWhiteSpace(d.Text) || !Color.IsMatch(d.Color))) errors.Add($"{where}: „depths“ braucht je Stufe „color“ (#RRGGBB) und „text“.");
+        foreach (var tiles in new[] { rain.Detail, rain.Overview }.Where(t => t.Edge < 1 || t.Tiles.Count == 0 || t.Tiles.Any(k => k.Length != 2)))
+            errors.Add($"{where}: Die Kacheln „{tiles.Prefix}“ brauchen „edge“ und „tiles“ mit Paaren [i, j].");
+        // Ohne Einschraenkungen gelesen, wirkt eine Berechnung wie eine Vorhersage.
+        if (string.IsNullOrWhiteSpace(rain.Note)) errors.Add($"{where}: „note“ (Grenzen der Berechnung) fehlt.");
+        foreach (var link in rain.Links.Where(l => string.IsNullOrWhiteSpace(l.Label) || !IsWebsite(l.Url))) errors.Add($"{where}: „{link.Url}“ ({link.Label}) ist keine Webadresse.");
+        foreach (var name in rain.Files()) file(where, name);
+    }
+
+    private static bool IsWebsite(string? url) => Uri.TryCreate(url, UriKind.Absolute, out var u) && u.Scheme is "https" or "http";
+
     private static bool IsPosition(double lat, double lon) => lat is > -85 and < 85 and not 0 && lon is >= -180 and <= 180;
 
     private static void CheckBlock(string where, CommandAidBlock block, List<string> errors, HashSet<string> lists, Action<string, string?> target, Action<string, string> file)
@@ -128,7 +146,7 @@ public static class CommandAidValidator
             case CommandAidBlock.Websites:
                 Required(block.Rows.Count > 0 && block.Rows.All(r => r.Label.Length > 0), "rows/label");
                 // Nur Webadressen - ein "javascript:"-Link liefe sonst mit den Rechten des Betrachters.
-                foreach (var r in block.Rows.Where(r => !Uri.TryCreate(r.Url, UriKind.Absolute, out var u) || u.Scheme is not ("https" or "http")))
+                foreach (var r in block.Rows.Where(r => !IsWebsite(r.Url)))
                     errors.Add($"{where}: „{r.Url}“ ({r.Label}) ist keine Webadresse.");
                 break;
             case CommandAidBlock.Picture:

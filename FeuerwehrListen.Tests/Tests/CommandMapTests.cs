@@ -112,6 +112,28 @@ public class CommandMapTests
         Assert.That(errors, Does.Not.Contain("„Musterstadt 01 HLF20 01“"));
     }
 
+    [Test]
+    public void Pruefung_der_Starkregenkarte_nennt_fehlende_Kacheln_und_Angaben()
+    {
+        var content = new CommandAidContent { Format = 1, Title = "T", Start = { "regen" }, Map = Map, Pages = { new() { Id = "regen", Title = "Regen", Tool = CommandAidPage.ToolHeavyRain } } };
+        var files = new HashSet<string> { "karte.bin", "nah-t50_0_-1.webp", "weit-t50_0_0.webp" };
+        Assert.That(CommandAidValidator.Check(content, files, Signs).Single(), Does.Contain("heavyRain"));
+
+        content.HeavyRain = new()
+        {
+            Steps = { new() { Label = "0 mm", Title = "Trocken" }, new() { Id = "t50", Label = "50 mm", Title = "Selten" } },
+            Depths = { new() { Color = "#CCECFF", Text = "ab 10 cm" } }, Note = "Ohne Kanalnetz",
+            Detail = new() { Prefix = "nah", Edge = 2048, Tiles = { new[] { 0, -1 } } }, Overview = new() { Prefix = "weit", Edge = 8192, Tiles = { new[] { 0, 0 } } }
+        };
+        Assert.That(CommandAidValidator.Check(content, files, Signs), Is.Empty);
+
+        content.HeavyRain.Detail.Tiles.Add(new[] { 1, 0 });
+        content.HeavyRain.Note = "";
+        content.HeavyRain.Links.Add(new() { Label = "Böse", Url = "javascript:alert(1)" });
+        var errors = string.Join(" ", CommandAidValidator.Check(content, files, Signs));
+        Assert.That(errors, Does.Contain("„nah-t50_1_0.webp“ fehlt").And.Contain("„note“").And.Contain("javascript"));
+    }
+
     [TestCase("hlf 20", new[] { "Aldorf 01 HLF20 01", "Süddorf 02 HLF20 01" })]
     [TestCase("sued hlf20", new[] { "Süddorf 02 HLF20 01" })]
     [TestCase("SÜDDORF", new[] { "Süddorf 02 HLF20 01", "Aldorf 01 MTF 01" })]

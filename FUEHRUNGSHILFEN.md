@@ -150,6 +150,30 @@ Quellenangabe in `source` ist deshalb Pflicht und steht immer in der Karte. Over
 Quellen ([Übersicht](https://docs.overturemaps.org/attribution/)), die dazugehören. Daten des Deutschen
 Wetterdienstes sind frei nutzbar, solange die Quelle genannt wird. Im Quellcode liegen keine Kartendaten.
 
+### Starkregenkarte
+
+```json
+"heavyRain": {
+  "steps":    [ { "label": "0 mm", "title": "Kein Starkregen" }, { "id": "selten", "label": "50 mm", "title": "Seltener Regen", "info": "50 mm in einer Stunde" } ],
+  "depths":   [ { "color": "#CCECFF", "text": "10 bis 30 cm" }, { "color": "#0033CC", "text": "über 30 cm" } ],
+  "detail":   { "prefix": "regen-nah", "edge": 2048, "tiles": [ [0, 0], [0, 1] ] },
+  "overview": { "prefix": "regen-weit", "edge": 8192, "tiles": [ [0, 0] ] },
+  "note": "Berechnung ohne Kanalnetz und Versickerung.",
+  "links": [ { "label": "Quelle", "url": "https://example.org" } ]
+}
+```
+
+Der Abschnitt steht neben `pages`, die Seite dazu hat `"tool": "heavyRain"` und nennt die Quelle in `source`; die Karte
+selbst kommt aus `map`. Der Regler rastet nur auf den Stufen in `steps` ein, Zwischenwerte werden nicht geschätzt.
+
+* Kacheln sind quadratische WebP-Bilder mit durchsichtigem Grund, Dateiname `prefix-id_i_j.webp`. Kachel `[i, j]`
+  beginnt `i * edge` Meter östlich und `j * edge` Meter südlich vom Nullpunkt der Karte.
+* `detail` muss verlustfrei gespeichert sein: Beim Antippen liest die App die Tiefe aus der Farbe. `overview` wird
+  nur herausgezoomt gezeigt.
+* Fehlende Kacheln meldet schon der Import. Kann ein Bild später nicht geladen werden, steht das in der Karte.
+* Bundesweite Daten: [Hinweiskarte Starkregengefahren](https://www.bkg.bund.de) des BKG, Lizenz
+  [dl-de/by-2-0](https://www.govdata.de/dl-de/by-2-0). Quelle und Veränderungshinweis gehören in `source`.
+
 ### Lagedarstellung
 
 Reiter der Karte: taktische Zeichen und Zeichnungen (Linie, Fläche, Kreis, Einsatzabschnitt), nach dem Vorbild von

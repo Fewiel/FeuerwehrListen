@@ -91,3 +91,4 @@ Beim Erhöhen von MAJOR/MINOR wird der rechte Teil auf 0 gesetzt.
 * **3.24.0** – Führungshilfen: aktueller und nächster EFD oben im Hauptmenü, bei jedem Öffnen frisch aus dem Dienstplan
 * **3.25.0** – Führungshilfen: örtliche Fahrzeuge in der Lagedarstellung mit eigenem Suchfeld
 * **3.26.0** – Führungshilfen: räumliche Einsatzabschnitte in der Lagedarstellung
+* **3.27.0** – Führungshilfen: Starkregenkarte mit Regler für die Regenmenge

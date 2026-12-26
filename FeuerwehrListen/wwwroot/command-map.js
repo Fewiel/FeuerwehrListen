@@ -121,8 +121,10 @@ window.commandMap = (function () {
         });
         c.setLineDash([]);
 
-        // Schrift in Bildschirmgroesse; was sich ueberdecken wuerde, faellt weg.
         c.setTransform(map.dpr, 0, 0, map.dpr, 0, 0);
+        if (map.overlay && map.overlay.rain) drawRain(map, c, view, width, height);
+
+        // Schrift in Bildschirmgroesse; was sich ueberdecken wuerde, faellt weg.
         c.textAlign = "center"; c.textBaseline = "middle";
         var taken = [];
         function free(l, t, r, b) {
@@ -187,6 +189,74 @@ window.commandMap = (function () {
         near.push({ name: street.name, x: middle.x, y: middle.y });
         halo("#33302C", function (how) {
             letters.forEach(function (x) { c.save(); c.translate(x.x, x.y); c.rotate(x.angle); c[how](x.text, 0, 0); c.restore(); });
+        });
+    }
+
+    // ---- Starkregen ----
+
+    var DETAIL_FROM = 0.2, RAIN_ALPHA = 0.7, RAIN_KEEP = 40; // Pixel je Meter; Deckkraft; Kacheln im Speicher
+    var tiles = {}, tileOrder = [];
+
+    // Bild einer Kachel; geladene bleiben, bis zu viele neuere dazukommen.
+    function rainTile(url) {
+        var tile = tiles[url];
+        if (tile && !(tile.failed && Date.now() - tile.failed > 5000)) {
+            tileOrder.splice(tileOrder.indexOf(url), 1); tileOrder.push(url);
+            return tile;
+        }
+        if (tile) tileOrder.splice(tileOrder.indexOf(url), 1);
+        tile = tiles[url] = { image: new Image(), ready: false, failed: 0 };
+        tileOrder.push(url);
+        if (tileOrder.length > RAIN_KEEP) delete tiles[tileOrder.shift()];
+        tile.done = new Promise(function (resolve) {
+            tile.image.onload = function () { tile.ready = true; resolve(true); };
+            tile.image.onerror = function () { tile.failed = Date.now(); resolve(false); };
+        });
+        tile.image.src = url;
+        return tile;
+    }
+
+    function drawRain(map, c, view, width, height) {
+        var set = view.scale >= DETAIL_FROM ? map.overlay.rain.detail : map.overlay.rain.overview, size = set.edge * view.scale;
+        var missing = 0, failed = 0;
+        // Auf ganze Pixel runden, sonst sieht man die Fugen zwischen den Kacheln.
+        function X(i) { return Math.round((i * set.edge - view.x) * view.scale + width / 2); }
+        function Y(j) { return Math.round((j * set.edge - view.y) * view.scale + height / 2); }
+        c.globalAlpha = RAIN_ALPHA;
+        set.tiles.forEach(function (t) {
+            var x = X(t[0]), y = Y(t[1]);
+            if (x > width || y > height || x + size < 0 || y + size < 0) return;
+            var tile = rainTile(set.url + t[0] + "_" + t[1] + ".webp");
+            if (tile.ready) { c.drawImage(tile.image, x, y, X(t[0] + 1) - x, Y(t[1] + 1) - y); return; }
+            if (tile.failed) failed++; else { missing++; tile.done.then(function () { if (maps[map.canvas.id] === map) draw(map, true); }); }
+        });
+        c.globalAlpha = 1;
+        // Fehlende Kacheln saehen sonst aus wie trockenes Gelaende.
+        map.rainNote = failed ? "Wassertiefen nicht vollständig geladen" : missing ? "Wassertiefen werden geladen …" : "";
+        clearTimeout(map.rainTimer);
+        if (failed) map.rainTimer = setTimeout(function () { draw(map, true); }, 6000);
+    }
+
+    function rainKey(overlay) { return overlay && overlay.rain ? overlay.rain.detail.url : ""; }
+
+    // Liest die Tiefenstufe an einer Stelle: Index der Farbe, -1 = keine, -2 = keine Kachel, -3 = nicht geladen.
+    function rainDepth(set, x, y, colors) {
+        var i = Math.floor(x / set.edge), j = Math.floor(y / set.edge);
+        if (!set.tiles.some(function (t) { return t[0] === i && t[1] === j; })) return -2;
+        var tile = rainTile(set.url + i + "_" + j + ".webp");
+        return tile.done.then(function (ok) {
+            if (!ok) return -3;
+            var canvas = document.createElement("canvas"), c = canvas.getContext("2d"), size = tile.image.naturalWidth;
+            canvas.width = canvas.height = 1;
+            c.drawImage(tile.image, -Math.floor((x / set.edge - i) * size), -Math.floor((y / set.edge - j) * size));
+            var p = c.getImageData(0, 0, 1, 1).data;
+            if (p[3] < 128) return -1;
+            var best = -1, least = 1e9;
+            colors.forEach(function (color, index) {
+                var rgb = parseInt(color.slice(1), 16), r = p[0] - (rgb >> 16), g = p[1] - (rgb >> 8 & 255), b = p[2] - (rgb & 255), off = r * r + g * g + b * b;
+                if (off < least) { least = off; best = index; }
+            });
+            return best;
         });
     }
 
@@ -380,6 +450,11 @@ window.commandMap = (function () {
         var factor = view.scale / base.view.scale, w = base.width * factor, h = base.height * factor;
         c.drawImage(base.canvas, (base.view.x - view.x) * view.scale + map.width / 2 - w / 2, (base.view.y - view.y) * view.scale + map.height / 2 - h / 2, w, h);
         drawOverlay(map, c);
+        if (map.overlay && map.overlay.rain && map.rainNote) {
+            c.font = "bold 13px " + FONT; c.textAlign = "left"; c.textBaseline = "middle";
+            c.fillStyle = NAVY; c.fillRect(8, 8, c.measureText(map.rainNote).width + 16, 28);
+            c.fillStyle = "#fff"; c.fillText(map.rainNote, 16, 23);
+        }
     }
 
     function measure(map) {
@@ -481,7 +556,13 @@ window.commandMap = (function () {
                 return true;
             }, function () { return false; });
         },
-        overlay: function (id, overlay) { var map = maps[id]; if (map && !map.holding) { map.overlay = overlay; if (overlay.sketch) loadSigns(); draw(map, false); } },
+        overlay: function (id, overlay) { var map = maps[id]; if (map && !map.holding) {
+            var rainChanged = rainKey(map.overlay) !== rainKey(overlay);
+            map.overlay = overlay;
+            if (overlay.sketch) loadSigns();
+            draw(map, rainChanged);
+        } },
+        rainDepth: rainDepth,
         // Zeigt den ganzen Umkreis um einen Punkt.
         focus: function (id, x, y, radius) {
             var map = maps[id];
@@ -490,6 +571,6 @@ window.commandMap = (function () {
             draw(map, true);
         },
         zoom: function (id, factor) { var map = maps[id]; if (map) move(map, map.width / 2, map.height / 2, 0, 0, factor); },
-        detach: function (id) { var map = maps[id]; if (map) { clearTimeout(map.timer); map.stop(); delete maps[id]; } }
+        detach: function (id) { var map = maps[id]; if (map) { clearTimeout(map.timer); clearTimeout(map.rainTimer); map.stop(); delete maps[id]; } }
     };
 })();

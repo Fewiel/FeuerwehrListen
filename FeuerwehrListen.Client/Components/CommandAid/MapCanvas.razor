@@ -44,7 +44,14 @@
     {
         /// <summary>Lagedarstellung; ist sie gesetzt, wird nur sie gezeichnet.</summary>
         public Sketch? Sketch { get; init; }
+        /// <summary>Wassertiefen unter der Schrift der Karte.</summary>
+        public Rain? Rain { get; init; }
     }
+    /// <param name="Url">Anfang der Adresse, dahinter kommt "i_j.webp".</param>
+    public sealed record RainTiles(string Url, int Edge, IEnumerable<int[]> Tiles);
+    public sealed record Rain(RainTiles Detail, RainTiles Overview);
+    /// <summary>Ergebnisse von <see cref="RainDepthAsync"/> neben dem Index der Tiefe, wie in command-map.js.</summary>
+    public const int NoWater = -1, NoTile = -2;
     public sealed record Symbol(double X, double Y, string Name, string Top, string Bottom);
     public sealed record Shape(string Kind, IEnumerable<MapPoint> Points, int Radius, string Color, bool Dashed, string Label, string Leader);
     /// <param name="SelectedSymbol">Index des gewaehlten Zeichens, -1 = keins. Gewaehltes laesst sich ziehen.</param>
@@ -92,6 +99,9 @@
     public Task Moved(int index, double x, double y) => OnMove.InvokeAsync((index, new MapPoint(x, y)));
 
     public ValueTask FocusAsync(MapPoint at, int radius) => JS.InvokeVoidAsync("commandMap.focus", _id, at.X, at.Y, radius);
+
+    /// <summary>Index der Farbe an der Stelle, <see cref="NoWater"/>, <see cref="NoTile"/> oder -3, wenn die Kachel nicht ladbar ist.</summary>
+    public ValueTask<int> RainDepthAsync(RainTiles tiles, MapPoint at, IEnumerable<string> colors) => JS.InvokeAsync<int>("commandMap.rainDepth", tiles, at.X, at.Y, colors);
 
     private ValueTask Zoom(double factor) => JS.InvokeVoidAsync("commandMap.zoom", _id, factor);
 
