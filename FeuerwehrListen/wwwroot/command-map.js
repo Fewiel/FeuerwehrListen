@@ -396,6 +396,22 @@ window.commandMap = (function () {
             circle(X(p), Y(p), half, p.color);
             letter(p.letter, X(p), Y(p), half * 1.3);
         }
+        // Schlauchleitung: Pumpen durchgezaehlt; die an der Einsatzstelle rueckt neben deren Marke.
+        function relay(r) {
+            var end = r.course[r.course.length - 1];
+            function disc(x, y, text, color, half) { circle(x, y, half + 2, "#fff"); circle(x, y, half, color); letter(text, x, y, Math.min(13, half * 1.2)); }
+            c.lineJoin = "round";
+            c.beginPath();
+            r.course.forEach(function (p, i) { if (i) c.lineTo(X(p), Y(p)); else c.moveTo(X(p), Y(p)); });
+            [["#fff", 8], [STAGING, 4.5]].forEach(function (s) { c.strokeStyle = s[0]; c.lineWidth = s[1]; c.stroke(); });
+            r.between.forEach(function (p) { circle(X(p), Y(p), 8, "#fff"); circle(X(p), Y(p), 6, STAGING); });
+            if (r.source && !r.pumps.length) disc(X(r.source), Y(r.source), "W", STAGING, 12);
+            if (r.target) disc(X(r.target), Y(r.target), "E", DANGER, 12);
+            r.pumps.forEach(function (p, i) {
+                var last = Math.abs(p.x - end.x) + Math.abs(p.y - end.y) < 1;
+                disc(X(p) + (last ? 20 : 0), Y(p), String(i + 1), NAVY, last ? 9.5 : 12);
+            });
+        }
         function squares(list, color, prefix) {
             list.slice().reverse().forEach(function (p) {
                 c.fillStyle = "#fff"; c.fillRect(X(p) - 13, Y(p) - 13, 26, 26);
@@ -421,6 +437,7 @@ window.commandMap = (function () {
             squares(o.care, CARE, "T");
         }
         o.hit.forEach(function (p) { circle(X(p), Y(p), 16, null, PLUME, 3); });
+        if (o.relay) relay(o.relay);
         if (o.source) {
             var x = X(o.source), y = Y(o.source), arm = 11;
             circle(x, y, o.danger * view.scale, "rgba(176,0,32,.15)", DANGER, 2);

@@ -24,6 +24,17 @@ public sealed class CommandAidMap
     public List<CommandAidVehicle> Vehicles { get; set; } = new();
 }
 
+/// <summary>Abschnitt "terrain" des Inhaltspakets. Beide Dateien haben denselben Nullpunkt wie die Kartendatei.</summary>
+public sealed class CommandAidTerrain
+{
+    /// <summary>Verknuepftes Strassen- und Wegenetz.</summary>
+    public string Roads { get; set; } = "";
+    /// <summary>Gelaendehoehen als Raster.</summary>
+    public string Heights { get; set; } = "";
+    /// <summary>Quellenangabe der Hoehen, steht zusaetzlich zu der der Karte in der Karte.</summary>
+    public string Source { get; set; } = "";
+}
+
 public sealed class CommandAidVehicle
 {
     /// <summary>Wird die Beschriftung unter dem Zeichen, so lang wie das Feld dort.</summary>

@@ -1,0 +1,66 @@
+@* Ergebnis der Foerderstrecke: Kennzahlen, Hoehenprofil und Standorte der Pumpen. *@
+<h2 class="ca-boosters">@(Line.Boosters switch { 0 => "Keine Verstärkerpumpe nötig", 1 => "1 Verstärkerpumpe", _ => $"{Line.Boosters} Verstärkerpumpen" })</h2>
+<dl class="ca-relay">
+    @foreach (var (label, value) in Rows) { <div><dt>@label</dt><dd>@value</dd></div> }
+</dl>
+@if (Line.Highest > Line.Settings.Outlet + .05)
+{
+    <div class="alert alert-warning">Im Gefälle steigt der Druck in der Leitung bis auf @Bar(Line.Highest). Ausgangsdruck der Pumpe davor verringern.</div>
+}
+<h2>Höhenprofil</h2>
+<WaterRelayProfile Line="Line" />
+<h2>Pumpen</h2>
+<ol class="ca-pumps">
+    @for (var i = 0; i < Line.Pumps.Count; i++)
+    {
+        <li><span aria-hidden="true">@(i + 1)</span><div><b>@Role(i)</b><br />@Standing(i)</div></li>
+    }
+</ol>
+
+<style>
+    .ca h2.ca-boosters { font-size: 1.5rem; color: #C8102E; }
+    .ca-relay > div { display: flex; gap: 12px; padding: 6px 0; border-bottom: 1px solid #E5E1DB; }
+    .ca-relay dt { flex: 0 0 42%; font-weight: 400; }
+    .ca-relay dd { margin: 0; font-weight: 700; }
+    .ca-pumps { list-style: none; padding: 0; }
+    .ca-pumps li { display: flex; gap: 10px; align-items: flex-start; padding: 6px 0; break-inside: avoid; }
+    .ca-pumps span { flex: 0 0 34px; text-align: center; background: #003B70; color: #fff; font-weight: 700; padding: 2px 0; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+</style>
+
+@code {
+    [Parameter, EditorRequired] public RelayPlan Plan { get; set; } = default!;
+    [Parameter, EditorRequired] public HoseLine Line { get; set; } = default!;
+
+    private static readonly System.Globalization.CultureInfo De = new("de-DE");
+    private static string Bar(double value) => value.ToString("0.0", De) + " bar";
+    private static string Meters(double value) => Math.Round(value).ToString("#,0", De) + " m";
+
+    private IEnumerable<(string Label, string Value)> Rows => new[]
+    {
+        ("Pumpen gesamt", $"{Line.Pumps.Count}, dazu {Line.SparePumps} in Reserve"),
+        ("B-Schläuche (20 m)", $"{Line.Hoses}, dazu {Line.SpareHoses} in Reserve"),
+        ("Länge der Strecke", Meters(Line.Length) + (Line.Settings.Twin ? ", doppelt verlegt" : "")),
+        ("Verlust durch Reibung", $"{Bar(Line.FrictionLoss)} ({Bar(Line.Settings.Friction!.Value)} je 100 m)"),
+        Line.Climb >= 0 ? ("Verlust durch Höhe", $"{Bar(Line.HeightLoss)} ({Meters(Line.Climb)} Anstieg)") : ("Gewinn durch Höhe", $"{Bar(-Line.HeightLoss)} ({Meters(-Line.Climb)} Gefälle)"),
+        ("Druckverlust gesamt", Bar(Line.FrictionLoss + Line.HeightLoss)),
+        (Line.Settings.Open ? "Druck am Behälter" : "Eingangsdruck Einsatzstelle", Bar(Line.EndPressure)),
+        ("Jede Pumpe muss leisten", $"{Line.Settings.Flow} l/min bei {Line.Settings.Outlet} bar")
+    };
+
+    private bool IsLast(int index) => index == Line.Pumps.Count - 1;
+
+    private string Role(int index) => index == 0 ? "Pumpe an der Wasserentnahme (die stärkste)"
+        : IsLast(index) && !Line.Settings.Open ? "Einsatzstellenpumpe (Löschfahrzeug)" : "Verstärkerpumpe";
+
+    private string Standing(int index)
+    {
+        var pump = Line.Pumps[index];
+        var parts = new List<string>();
+        if (index > 0) parts.Add($"Nach {Meters(pump.Meters)}");
+        if (Plan.Streets[index].Length > 0) parts.Add(Plan.Streets[index]);
+        parts.Add($"Höhe {Meters(pump.Height)}");
+        if (pump.InletPressure is { } inlet) parts.Add($"Eingangsdruck {Bar(inlet)}");
+        if (pump.Hoses > 0) parts.Add($"{pump.Hoses} B-Schläuche " + (IsLast(index) ? "bis zum Behälter" : $"bis Pumpe {index + 2}"));
+        return string.Join(", ", parts);
+    }
+}

@@ -93,6 +93,7 @@ Punkts sind die Haken gespeichert.
 | `planning` | Einsatzplanung: Tabelle Priorität, Gefahr / Problem, Taktik, Umsetzung, Nachforderung |
 | `report` | Lageübersicht zur Seite in `topic`, z. B. `{ "id": "lage_brand", "title": "Lageübersicht", "tool": "report", "topic": "brand" }` |
 | `supply` | Versorgungsrechner: Getränke, Verpflegung, Ablösung und Fläche aus Einsatzdauer, Kräften und Fahrzeugen, siehe unten |
+| `waterRelay` | Wasserförderung über lange Wegstrecke: Schläuche, Pumpen und Druck auf der Karte geplant, siehe unten |
 | `map` | Karte mit Orten, Räumen, Gefahrstoffausbreitung und Lagedarstellung, siehe unten |
 
 Jedes Werkzeug gibt es einmal: Alle Seiten, die darauf verweisen, zeigen dieselben Eingaben.
@@ -175,6 +176,30 @@ selbst kommt aus `map`. Der Regler rastet nur auf den Stufen in `steps` ein, Zwi
 * Fehlende Kacheln meldet schon der Import. Kann ein Bild später nicht geladen werden, steht das in der Karte.
 * Bundesweite Daten: [Hinweiskarte Starkregengefahren](https://www.bkg.bund.de) des BKG, Lizenz
   [dl-de/by-2-0](https://www.govdata.de/dl-de/by-2-0). Quelle und Veränderungshinweis gehören in `source`.
+
+### Wasserförderung über lange Wegstrecke
+
+```json
+"terrain": { "roads": "wege.bin", "heights": "hoehen.bin", "source": "Höhen: Land NRW, Digitales Geländemodell (dl-de/zero-2-0)" }
+```
+
+Der Abschnitt steht neben `pages`, die Seite dazu hat `"tool": "waterRelay"`; die Karte selbst kommt aus `map`.
+Wasserentnahme und Einsatzstelle werden angetippt. Die App legt die Leitung auf den kürzesten Weg über Straßen und Wege
+(ohne Autobahn und Kraftfahrstraße) oder als gerade Linien, Zwischenpunkte lenken sie um.
+
+* **Rechenweg** (`Services/HoseLine.cs`): Reibung nach Tabelle ohne Zwischenwerte, 1 bar je 10 m Höhe, mindestens 1,5 bar
+  Eingangsdruck, B-Schläuche zu 20 m, als Reserve zwei Schläuche je Pumpe und eine Pumpe je angefangene drei. Grundlage ist
+  die Fachinformation 5.008 der Staatlichen Feuerwehrschulen Bayern, auf die das IdF NRW in der Lernunterlage B2-180
+  verweist; die Beispiele der Unterlagen sind Unit-Tests. Es bleibt eine Planungshilfe.
+* Beide Dateien benutzen Nullpunkt und Achsen der Kartendatei (x nach Osten, y nach Süden) und Zahlen als
+  Zickzack-Varint. Sie dürfen mit gzip gepackt sein, das spart beim Laden viel; die Endung bleibt `.bin`.
+* `roads`: `WEGE1\0`, Zahl der Texte, je Text Länge und UTF-8; Zahl der Knoten, je Knoten dx dy zum vorigen (0,2 m); Zahl
+  der Straßen, je Straße Texte für Art, Unterart, Name und Angaben (JSON oder leer), Zahl der Kanten, Startknoten, je Kante
+  Endknoten, Anteil an der Straße (Millionstel), Länge in dm, Zahl der Zwischenpunkte, je Punkt dx dy zum vorigen.
+* `heights`: `HOEHE1\0`, Rasterweite in m, x und y der ersten Rastermitte in m, Spalten, Zeilen, dann zeilenweise von
+  Nordwesten die Differenz zum vorigen Wert in dm; der Wert 0 heißt „keine Angabe“.
+* **Quellen**: Wege aus Overture Maps / OpenStreetMap ([ODbL](https://www.openstreetmap.org/copyright), Nennung in
+  `map.source`), Höhen aus dem Geländemodell des Landes, Nennung in `source`. Beides steht in der Karte.
 
 ### Lagedarstellung
 

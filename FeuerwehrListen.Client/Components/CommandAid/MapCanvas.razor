@@ -14,11 +14,11 @@
     <div class="ca-map-box text-center fw-bold" style="top:8px;right:8px;" role="img" aria-label="Nordpfeil">
         N<br /><svg width="16" height="28" viewBox="0 0 18 34" aria-hidden="true"><path d="M9 0L18 34L9 26.5L0 34Z" fill="#003B70" /></svg>
     </div>
-    <div class="ca-map-zoom ca-noprint">
+    <div class="ca-map-zoom ca-noprint" style="@(MoreSources is null ? null : "bottom:38px;")">
         <button class="btn btn-light border" aria-label="Karte vergrößern" @onclick="() => Zoom(1.6)">+</button>
         <button class="btn btn-light border" aria-label="Karte verkleinern" @onclick="() => Zoom(1 / 1.6)">−</button>
     </div>
-    <div class="ca-map-source">@Map.Source</div>
+    <div class="ca-map-source">@if (MoreSources is not null) { @MoreSources<br /> }@Map.Source</div>
 </div>
 
 <style>
@@ -46,7 +46,11 @@
         public Sketch? Sketch { get; init; }
         /// <summary>Wassertiefen unter der Schrift der Karte.</summary>
         public Rain? Rain { get; init; }
+        /// <summary>Schlauchleitung mit ihren Pumpen.</summary>
+        public Relay? Relay { get; init; }
     }
+    /// <param name="Pumps">Standorte in der Reihenfolge des Wassers.</param>
+    public sealed record Relay(IEnumerable<MapPoint> Course, IEnumerable<MapPoint> Pumps, IEnumerable<MapPoint> Between, MapPoint? Source, MapPoint? Target);
     /// <param name="Url">Anfang der Adresse, dahinter kommt "i_j.webp".</param>
     public sealed record RainTiles(string Url, int Edge, IEnumerable<int[]> Tiles);
     public sealed record Rain(RainTiles Detail, RainTiles Overview);
@@ -65,6 +69,8 @@
     [Parameter] public EventCallback<(int Index, MapPoint At)> OnMove { get; set; }
     /// <summary>Die Karte steht, <see cref="FocusAsync"/> wirkt ab jetzt.</summary>
     [Parameter] public EventCallback OnReady { get; set; }
+    /// <summary>Quellenangabe weiterer Daten in der Karte.</summary>
+    [Parameter] public string? MoreSources { get; set; }
     [Parameter] public RenderFragment? ChildContent { get; set; }
 
     private readonly string _id = "karte-" + Guid.NewGuid().ToString("N");

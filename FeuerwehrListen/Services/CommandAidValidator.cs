@@ -69,6 +69,7 @@ public static class CommandAidValidator
             if (page.Tool == CommandAidPage.ToolReport) Target(where, page.Topic);
             if (page.Tool == CommandAidPage.ToolMap && content.Map == null) errors.Add($"{where}: Für die Karte fehlt der Abschnitt „map“.");
             if (page.Tool == CommandAidPage.ToolHeavyRain && (content.Map == null || content.HeavyRain == null)) errors.Add($"{where}: Für die Starkregenkarte fehlt der Abschnitt „map“ oder „heavyRain“.");
+            if (page.Tool == CommandAidPage.ToolWaterRelay && (content.Map == null || content.Terrain == null)) errors.Add($"{where}: Für die Wasserförderung fehlt der Abschnitt „map“ oder „terrain“.");
             if (page.Tool == CommandAidPage.ToolSupply && content.Supply == null) errors.Add($"{where}: Für den Rechner fehlt der Abschnitt „supply“.");
             foreach (var block in page.Blocks) CheckBlock(where, block, errors, lists, Target, File);
         }
@@ -77,6 +78,11 @@ public static class CommandAidValidator
         if (content.Supply != null && content.Supply.Units.Any(u => u.People < 1 || string.IsNullOrWhiteSpace(u.Name))) errors.Add("supply: Jede Einheit braucht „people“ und „name“.");
         if (content.Map != null) CheckMap(content.Map, errors, File, signs);
         if (content.HeavyRain != null) CheckHeavyRain(content.HeavyRain, errors, File);
+        if (content.Terrain is { } t)
+        {
+            foreach (var name in new[] { t.Roads, t.Heights }) File("terrain", name);
+            if (string.IsNullOrWhiteSpace(t.Source)) errors.Add("terrain: „source“ (Quellenangabe der Höhen) fehlt.");
+        }
         return errors;
     }
 

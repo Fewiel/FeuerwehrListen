@@ -48,6 +48,22 @@ public sealed class CommandAidService
     /// <summary>Dieselbe Adresse benutzt command-map.js.</summary>
     public const string SignsUrl = "taktische-zeichen.json?v=1";
 
+    private Task<Terrain>? _terrain;
+
+    /// <summary>Wegenetz und Hoehen, einmal je Sitzung geladen.</summary>
+    public async Task<Terrain> GetTerrainAsync(CommandAidTerrain terrain)
+    {
+        try { return await (_terrain ??= LoadTerrainAsync(terrain)); }
+        catch { _terrain = null; throw; }
+    }
+
+    private async Task<Terrain> LoadTerrainAsync(CommandAidTerrain terrain)
+    {
+        var roads = _http.GetByteArrayAsync(FileUrl(terrain.Roads).TrimStart('/'));
+        var heights = _http.GetByteArrayAsync(FileUrl(terrain.Heights).TrimStart('/'));
+        return new(RoadNetwork.Parse(await roads), new Elevation(await heights));
+    }
+
     /// <summary>Stand der Karten zum Graslandfeuerindex; null, wenn gerade keine abrufbar sind.</summary>
     public async Task<FireIndexInfo?> GetFireIndexAsync()
     {
