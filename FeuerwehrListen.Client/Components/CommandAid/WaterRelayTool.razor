@@ -1,0 +1,131 @@
+@using FeuerwehrListen.Client.Models
+@inherits NotesComponent
+@inject CommandAidService Service
+@inject IJSRuntime JS
+
+@* Wasserfoerderung ueber lange Wegstrecke: Punkte antippen, die App legt die Leitung und rechnet Schlaeuche und Pumpen. *@
+@if (Notes.Loaded)
+{
+    var relay = new WaterRelay(Notes);
+    var plan = Plan(relay);
+
+    <div class="ca-noprint mb-2"><MapButtons Title="Tippen setzt" Options="TapTitles" Chosen="(int)TapSets(relay)" OnChoose="i => _tapSets = (Tap)i" /></div>
+    <MapCanvas @ref="_canvas" Map="Map" OffersCritical="false" MoreSources="@Terrain.Source" OnTap="TapAsync" OnReady="ShowLineAsync" Content="Content(relay, plan)" />
+
+    <div class="mt-3">
+        @if (relay.Source is null) { <p class="ca-noprint">Tippe in der Karte auf die Wasserentnahme.</p> }
+        else if (relay.Target is null) { <p class="ca-noprint">Tippe jetzt auf die Einsatzstelle.</p> }
+        else if (_failed)
+        {
+            <div class="alert alert-danger">Straßen und Höhen konnten nicht geladen werden. <button class="btn btn-sm btn-secondary ms-2 ca-noprint" @onclick="LoadAsync">Erneut versuchen</button></div>
+        }
+        else if (plan is null) { <p><em>Straßen und Höhen werden geladen…</em></p> }
+        else if (plan.Line is null) { <p class="fw-bold">@plan.Problem</p> }
+        else
+        {
+            <WaterRelayResult Plan="plan" Line="plan.Line" />
+            <p class="d-none d-print-block">Verlauf: @(relay.Straight ? "gerade Linien über freies Gelände" : "über Straßen und Wege"). Stand: @Notes.Now.ToString("dd.MM.yyyy, HH:mm") Uhr.</p>
+            <button class="btn btn-outline-primary ca-noprint" style="min-height:44px;" @onclick="PrintAsync"><i class="bi bi-printer me-1"></i>Ganze Strecke drucken</button>
+        }
+    </div>
+    <div class="ca-noprint">
+        @if (relay.Between.Count > 0) { <div><button class="btn btn-link px-0" style="min-height:44px;" @onclick="relay.ClearBetweenAsync">Zwischenpunkte löschen</button></div> }
+        @if (relay.Source is not null || relay.Target is not null) { <ResetButton Label="Strecke löschen" Question="Strecke löschen?" OnConfirmed="ClearAsync" /> }
+
+        <h2>Einstellungen</h2>
+        @{
+            var settings = relay.Settings;
+            var flows = HoseSettings.Flows(settings.Twin);
+        }
+        <MapButtons Title="Förderstrom in l/min" Options="flows.Select(f => f.ToString()).ToList()" Chosen="Array.IndexOf(flows, settings.Flow)" OnChoose="i => relay.SetSettingsAsync(settings with { Flow = flows[i] })" />
+        <MapButtons Title="B-Leitung" Options="Lines" Chosen="settings.Twin ? 1 : 0" OnChoose="i => relay.SetSettingsAsync(settings with { Twin = i == 1 })" />
+        <MapButtons Title="Ausgangsdruck der Pumpen" Options="Outlets" Chosen="settings.Outlet == 10 ? 1 : 0" OnChoose="i => relay.SetSettingsAsync(settings with { Outlet = i == 1 ? 10 : 8 })" />
+        <MapButtons Title="Ende der Strecke" Options="Ends" Chosen="settings.Open ? 1 : 0" OnChoose="i => relay.SetSettingsAsync(settings with { Open = i == 1 })" />
+        <MapButtons Title="Verlauf der Leitung" Options="Courses" Chosen="relay.Straight ? 1 : 0" OnChoose="i => relay.SetStraightAsync(i == 1)" />
+        <p class="mt-3">10 bar nur mit Pumpen nach EN 1028 (FPN 10). Zwischenpunkte lenken die Leitung, ein Tipp darauf nimmt sie weg.</p>
+    </div>
+    <p class="mt-3">Planungshilfe. Strecke, Aufstellplätze und Wasserentnahme vor Ort prüfen.</p>
+    @* Im Einsatz zaehlt das Ergebnis: Rechenweg und Quellen stehen nur im Ausdruck. *@
+    <p class="small d-none d-print-block">Gerechnet nach der Fachinformation „Wasserförderung über lange Schlauchstrecken“ der Staatlichen Feuerwehrschulen Bayern, auf die das IdF NRW in der Lernunterlage B2-180 verweist: 1 bar je 10 m Höhe, mindestens 1,5 bar Eingangsdruck, zwei B-Schläuche Reserve je Pumpe, eine Reservepumpe für je drei Pumpen. Der Reibungswert für 500 l/min stammt aus dem Aufgabenblatt Löschwasserförderung des IdF NRW, der für 400 l/min von der Hessischen Landesfeuerwehrschule.</p>
+    <CommandAidPrintStyle />
+}
+
+@code {
+    [Parameter, EditorRequired] public CommandAidMap Map { get; set; } = default!;
+    [Parameter, EditorRequired] public CommandAidTerrain Terrain { get; set; } = default!;
+
+    private static readonly string[] TapTitles = { "Wasserentnahme", "Einsatzstelle", "Zwischenpunkt" };
+    private static readonly string[] Lines = { "einfach", "doppelt" }, Outlets = { "8 bar", "10 bar" };
+    private static readonly string[] Ends = { "Einsatzstellenpumpe", "Behälter (offen)" }, Courses = { "Straßen und Wege", "gerade Linien" };
+    /// <summary>So nah (in Pixeln) muss man einen Zwischenpunkt treffen.</summary>
+    private const int Reach = 22;
+
+    private enum Tap { Source, Target, Between }
+
+    private MapCanvas? _canvas;
+    /// <summary>Von Hand gewaehlt; sonst gilt der naechste fehlende Punkt.</summary>
+    private Tap? _tapSets;
+    private Terrain? _terrain;
+    private bool _failed;
+    private string? _planned;
+    private RelayPlan? _plan;
+
+    protected override Task OnAfterRenderAsync(bool firstRender) => firstRender ? LoadAsync() : Task.CompletedTask;
+
+    private async Task LoadAsync()
+    {
+        _failed = false;
+        try { _terrain = await Service.GetTerrainAsync(Terrain); }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or FormatException) { _failed = true; }
+        StateHasChanged();
+    }
+
+    private Tap TapSets(WaterRelay relay) => _tapSets ?? (relay.Source is null ? Tap.Source : relay.Target is null ? Tap.Target : Tap.Between);
+
+    // Nur neu rechnen, wenn sich Punkte oder Einstellungen geaendert haben.
+    private RelayPlan? Plan(WaterRelay relay)
+    {
+        if (_terrain is null || relay.Source is null || relay.Target is null) return null;
+        var stops = relay.Stops;
+        var key = $"{string.Join(' ', stops)} {relay.Straight} {relay.Settings}";
+        if (key != _planned) (_planned, _plan) = (key, RelayPlan.Create(_terrain, stops, relay.Straight, relay.Settings));
+        return _plan;
+    }
+
+    private async Task TapAsync((MapPoint At, double MetersPerPixel) tap)
+    {
+        var relay = new WaterRelay(Notes);
+        switch (TapSets(relay))
+        {
+            case Tap.Source: await relay.SetSourceAsync(tap.At); break;
+            case Tap.Target: await relay.SetTargetAsync(tap.At); break;
+            default:
+                var near = relay.Between.Where(p => p.DistanceTo(tap.At) < Reach * tap.MetersPerPixel).ToList();
+                if (near.Count > 0) await relay.RemoveBetweenAsync(near.MinBy(p => p.DistanceTo(tap.At)));
+                else await relay.AddBetweenAsync(tap.At);
+                break;
+        }
+        // Weiter mit dem naechsten fehlenden Punkt, danach mit Zwischenpunkten.
+        _tapSets = null;
+    }
+
+    private async Task ClearAsync()
+    {
+        _tapSets = null;
+        await new WaterRelay(Notes).ClearLineAsync();
+    }
+
+    private Task ShowLineAsync() => _canvas!.ShowAsync(_plan is { Course.Count: > 0 } ? _plan.Course.ToList() : new WaterRelay(Notes).Stops);
+
+    private async Task PrintAsync()
+    {
+        await ShowLineAsync();
+        await Task.Delay(400); // bis die Karte im neuen Ausschnitt gezeichnet ist
+        await JS.InvokeVoidAsync("print");
+    }
+
+    private static MapCanvas.Overlay Content(WaterRelay relay, RelayPlan? plan) => MapCanvas.Overlay.Empty with
+    {
+        Relay = new(plan?.Course ?? Array.Empty<MapPoint>(), plan?.Pumps ?? Array.Empty<MapPoint>(), relay.Between, relay.Source, relay.Target)
+    };
+}

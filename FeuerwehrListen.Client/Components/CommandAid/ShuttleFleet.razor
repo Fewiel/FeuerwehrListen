@@ -1,0 +1,76 @@
+@using FeuerwehrListen.Client.Models
+
+@* Fahrzeuge des Pendelverkehrs: aus der oertlichen Liste oder frei eingetragen, Tankinhalt waehlbar. *@
+<h2>Fahrzeuge</h2>
+@{ var fleet = Input.Fleet; }
+@for (var i = 0; i < fleet.Count; i++)
+{
+    var index = i;
+    var tanker = fleet[i];
+    <div class="d-flex align-items-center py-1 ca-tanker">
+        <div style="flex:1;min-width:0;">
+            <div class="fw-semibold">@tanker.Name</div>
+            <div class="small text-muted">@string.Join(". ", Notices(tanker))</div>
+        </div>
+        <span class="d-none d-print-inline">@(tanker.Liters > 0 ? $"{German.Whole(tanker.Liters)} l" : "Tankinhalt offen")</span>
+        <select class="form-select ca-noprint" style="width:112px;min-height:48px;" aria-label="Tankinhalt @tanker.Name" value="@tanker.Liters"
+                @onchange="e => Change(index, int.Parse(e.Value!.ToString()!))">
+            @if (tanker.Liters == 0) { <option value="0">Liter?</option> }
+            @foreach (var liters in Tanks.Append(tanker.Liters).Where(l => l > 0).Distinct().Order()) { <option value="@liters">@German.Whole(liters) l</option> }
+        </select>
+        <button class="btn btn-link ca-noprint" style="min-width:44px;min-height:44px;" aria-label="@tanker.Name entfernen" @onclick="() => Input.SetFleetAsync(Input.Fleet.Where((_, n) => n != index))"><i class="bi bi-x-lg"></i></button>
+    </div>
+}
+@if (fleet.Count == 0) { <p class="d-none d-print-block">Keine Fahrzeuge eingetragen.</p> }
+<div class="ca-noprint mt-2">
+    <label class="form-label mb-1" for="ca-tanker">@(Vehicles.Count > 0 ? "Fahrzeug suchen, zum Beispiel TLF" : "Fahrzeug eintragen, zum Beispiel TLF")</label>
+    <input id="ca-tanker" class="form-control form-control-lg" autocomplete="off" spellcheck="false" maxlength="40" @bind="_typed" @bind:event="oninput" />
+    @if (!string.IsNullOrWhiteSpace(_typed))
+    {
+        <div class="ca-tankers" role="group" aria-label="Gefundene Fahrzeuge">
+            @* Die mit dem meisten Wasser zuerst. *@
+            @foreach (var (vehicle, liters) in CommandAidVehicle.Search(Vehicles, _typed).Select(v => (Vehicle: v, Liters: v.Tank ?? v.StandardTank())).Where(v => v.Liters > 0).OrderByDescending(v => v.Liters).Take(8))
+            {
+                <button type="button" @onclick="() => Add(new(vehicle.Name, liters!.Value))">@vehicle.Name, @German.Whole(liters!.Value) l@(vehicle.Tank is null ? " (Mindestinhalt nach Norm)" : "")</button>
+            }
+            <button type="button" class="fw-bold" @onclick="() => Add(new(_typed.Trim(), 0))">„@_typed.Trim()“ als eigenes Fahrzeug eintragen</button>
+        </div>
+    }
+</div>
+
+<style>
+    .ca-tanker { gap: 8px; border-bottom: 1px solid #E5E1DB; }
+    .ca-tankers button { display: block; width: 100%; min-height: 48px; padding: 8px 4px; background: none; border: 0; border-bottom: 1px solid #E5E1DB; text-align: left; color: inherit; }
+</style>
+
+@code {
+    private static readonly int[] Tanks =
+    {
+        500, 600, 800, 1000, 1200, 1600, 1800, 2000, 2400, 2450, 2500, 3000, 3500, 4000, 4500, 5000, 5500, 6000, 8000, 10000, 12000, 15000, 18000, 20000
+    };
+
+    [Parameter, EditorRequired] public ShuttleInput Input { get; set; } = default!;
+    /// <summary>Rechnung zur Strecke; null, solange es keine gibt.</summary>
+    [Parameter] public Shuttle? Shuttle { get; set; }
+    [Parameter] public IReadOnlyList<CommandAidVehicle> Vehicles { get; set; } = Array.Empty<CommandAidVehicle>();
+
+    private string _typed = "";
+
+    private Task Add(Tanker tanker)
+    {
+        _typed = "";
+        return Input.SetFleetAsync(Input.Fleet.Append(tanker));
+    }
+
+    private Task Change(int index, int liters) => Input.SetFleetAsync(Input.Fleet.Select((t, n) => n == index ? t with { Liters = liters } : t));
+
+    private IEnumerable<string> Notices(Tanker tanker)
+    {
+        if (tanker.Liters == 0) { yield return "Tankinhalt wählen, sonst zählt das Fahrzeug nicht mit"; yield break; }
+        if (Shuttle is not null) yield return $"Umlauf {German.Whole(Shuttle.Round(tanker.Liters))} min, {German.Whole(Math.Floor(Shuttle.Delivery(tanker.Liters)))} l/min";
+        // Woher die Literzahl stammt, wenn sie nicht von Hand geaendert ist.
+        if (Vehicles.FirstOrDefault(v => v.Name == tanker.Name) is not { } vehicle) yield break;
+        if (vehicle.Tank == tanker.Liters) yield return "Tank laut Fahrzeugliste";
+        else if (vehicle.Tank is null && vehicle.StandardTank() == tanker.Liters) yield return "Mindestinhalt nach Norm, bitte prüfen";
+    }
+}

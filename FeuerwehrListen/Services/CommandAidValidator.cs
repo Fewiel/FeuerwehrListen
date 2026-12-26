@@ -20,6 +20,7 @@ public static class CommandAidValidator
     };
     private static readonly Regex Id = new("^[a-z0-9][a-z0-9_.-]{0,59}$");
     private static readonly Regex Station = new("^[A-Z0-9]{3,6}$");
+    private static readonly Regex Gauge = new("^[0-9]{5,20}$");
     private static readonly Regex Color = new("^#[0-9A-Fa-f]{6}$");
     private static readonly Regex Phone = new(@"^\+?[0-9][0-9 ()/\-]{1,29}$");
 
@@ -37,8 +38,8 @@ public static class CommandAidValidator
         }
     }
 
-    /// <summary>Alle Fehler im Klartext; leer = in Ordnung. <paramref name="files"/>: Dateien des Pakets.</summary>
-    public static List<string> Check(CommandAidContent content, IReadOnlySet<string> files)
+    /// <summary>Alle Fehler im Klartext; leer = in Ordnung. <paramref name="files"/>: Dateien des Pakets, <paramref name="signs"/>: Namen der taktischen Zeichen.</summary>
+    public static List<string> Check(CommandAidContent content, IReadOnlySet<string> files, IReadOnlySet<string> signs)
     {
         var errors = new List<string>();
         if (content.Format != CurrentFormat) errors.Add($"„format“ muss {CurrentFormat} sein.");
@@ -67,13 +68,25 @@ public static class CommandAidValidator
                 errors.Add($"{where}: Das Werkzeug „{page.Tool}“ gibt es nicht. Erlaubt: {string.Join(", ", CommandAidPage.Tools)}.");
             if (page.Tool == CommandAidPage.ToolReport) Target(where, page.Topic);
             if (page.Tool == CommandAidPage.ToolMap && content.Map == null) errors.Add($"{where}: Für die Karte fehlt der Abschnitt „map“.");
+            if (page.Tool == CommandAidPage.ToolHeavyRain && (content.Map == null || content.HeavyRain == null)) errors.Add($"{where}: Für die Starkregenkarte fehlt der Abschnitt „map“ oder „heavyRain“.");
+            if (page.Tool is CommandAidPage.ToolWaterRelay or CommandAidPage.ToolShuttle && (content.Map == null || content.Terrain == null)) errors.Add($"{where}: Für die Streckenplanung fehlt der Abschnitt „map“ oder „terrain“.");
+            if (page.Tool == CommandAidPage.ToolSupply && content.Supply == null) errors.Add($"{where}: Für den Rechner fehlt der Abschnitt „supply“.");
             foreach (var block in page.Blocks) CheckBlock(where, block, errors, lists, Target, File);
         }
-        if (content.Map != null) CheckMap(content.Map, errors, File);
+        if (content.Supply is { } s && (s.Liters <= 0 || s.LitersHours < 1 || s.ColdAfter < 1 || s.WarmAfter < 1 || s.ReliefAfter < 1 || s.AreaFrom < 0 || s.AreaTo < s.AreaFrom))
+            errors.Add("supply: „liters“, „litersHours“, „coldAfter“, „warmAfter“ und „reliefAfter“ müssen größer als 0 sein, „areaTo“ mindestens „areaFrom“.");
+        if (content.Supply != null && content.Supply.Units.Any(u => u.People < 1 || string.IsNullOrWhiteSpace(u.Name))) errors.Add("supply: Jede Einheit braucht „people“ und „name“.");
+        if (content.Map != null) CheckMap(content.Map, errors, File, signs);
+        if (content.HeavyRain != null) CheckHeavyRain(content.HeavyRain, errors, File);
+        if (content.Terrain is { } t)
+        {
+            foreach (var name in new[] { t.Roads, t.Heights }) File("terrain", name);
+            if (string.IsNullOrWhiteSpace(t.Source)) errors.Add("terrain: „source“ (Quellenangabe der Höhen) fehlt.");
+        }
         return errors;
     }
 
-    private static void CheckMap(CommandAidMap map, List<string> errors, Action<string, string> file)
+    private static void CheckMap(CommandAidMap map, List<string> errors, Action<string, string> file, IReadOnlySet<string> signs)
     {
         const string where = "Karte";
         file(where, map.File);
@@ -90,10 +103,33 @@ public static class CommandAidValidator
             if (string.IsNullOrWhiteSpace(kind.Title) || kind.Letter.Length is 0 or > 2 || !Color.IsMatch(kind.Color))
                 errors.Add($"{where}: Ortsart „{kind.Id}“ braucht „title“, „letter“ (höchstens 2 Zeichen) und „color“ (#RRGGBB).");
         }
-        foreach (var place in map.Places.Where(p => !kinds.Contains(p.Kind ?? ""))) errors.Add($"{where}: Die Ortsart „{place.Kind}“ von „{place.Name}“ gibt es nicht.");
-        foreach (var place in map.Places.Concat(map.Staging).Concat(map.Care).Where(p => string.IsNullOrWhiteSpace(p.Name) || !IsPosition(p.Lat, p.Lon)))
+        foreach (var place in map.Places.Concat(map.CriticalPlaces).Where(p => !kinds.Contains(p.Kind ?? ""))) errors.Add($"{where}: Die Ortsart „{place.Kind}“ von „{place.Name}“ gibt es nicht.");
+        foreach (var place in map.Places.Concat(map.CriticalPlaces).Concat(map.Staging).Concat(map.Care).Where(p => string.IsNullOrWhiteSpace(p.Name) || !IsPosition(p.Lat, p.Lon)))
             errors.Add($"{where}: Der Ort „{place.Name}“ hat keinen Namen oder keine gültige Lage.");
+        foreach (var vehicle in map.Vehicles)
+        {
+            if (string.IsNullOrWhiteSpace(vehicle.Name) || vehicle.Name.Length > CommandAidVehicle.MaxName) errors.Add($"{where}: Das Fahrzeug „{vehicle.Name}“ braucht einen Namen mit höchstens {CommandAidVehicle.MaxName} Zeichen.");
+            if (vehicle.Tank is < 1 or > 100000) errors.Add($"{where}: „tank“ von „{vehicle.Name}“ muss die Wassermenge in Litern sein.");
+            if (!signs.Contains(vehicle.Sign)) errors.Add($"{where}: Das Zeichen „{vehicle.Sign}“ von „{vehicle.Name}“ gibt es nicht (siehe taktische-zeichen.json).");
+        }
     }
+
+    private static void CheckHeavyRain(CommandAidHeavyRain rain, List<string> errors, Action<string, string> file)
+    {
+        const string where = "heavyRain";
+        if (rain.Steps.Count < 2 || rain.Steps.Any(s => string.IsNullOrWhiteSpace(s.Label) || string.IsNullOrWhiteSpace(s.Title) || s.Id != null && !Id.IsMatch(s.Id)))
+            errors.Add($"{where}: „steps“ braucht mindestens zwei Stufen mit „label“ und „title“; „id“ nur aus a-z, 0-9, Punkt, Binde- und Unterstrich.");
+        if (rain.Depths.Count == 0 || rain.Depths.Any(d => string.IsNullOrWhiteSpace(d.Text) || !Color.IsMatch(d.Color))) errors.Add($"{where}: „depths“ braucht je Stufe „color“ (#RRGGBB) und „text“.");
+        foreach (var tiles in new[] { rain.Detail, rain.Overview }.Where(t => t.Edge < 1 || t.Tiles.Count == 0 || t.Tiles.Any(k => k.Length != 2)))
+            errors.Add($"{where}: Die Kacheln „{tiles.Prefix}“ brauchen „edge“ und „tiles“ mit Paaren [i, j].");
+        if (rain.Area.Count is 1 or 2 || rain.Area.Any(p => p.Length != 2)) errors.Add($"{where}: „area“ braucht mindestens drei Ecken [x, y].");
+        // Ohne Einschraenkungen gelesen, wirkt eine Berechnung wie eine Vorhersage.
+        if (string.IsNullOrWhiteSpace(rain.Note)) errors.Add($"{where}: „note“ (Grenzen der Berechnung) fehlt.");
+        foreach (var link in rain.Links.Where(l => string.IsNullOrWhiteSpace(l.Label) || !IsWebsite(l.Url))) errors.Add($"{where}: „{link.Url}“ ({link.Label}) ist keine Webadresse.");
+        foreach (var name in rain.Files()) file(where, name);
+    }
+
+    private static bool IsWebsite(string? url) => Uri.TryCreate(url, UriKind.Absolute, out var u) && u.Scheme is "https" or "http";
 
     private static bool IsPosition(double lat, double lon) => lat is > -85 and < 85 and not 0 && lon is >= -180 and <= 180;
 
@@ -118,7 +154,7 @@ public static class CommandAidValidator
             case CommandAidBlock.Websites:
                 Required(block.Rows.Count > 0 && block.Rows.All(r => r.Label.Length > 0), "rows/label");
                 // Nur Webadressen - ein "javascript:"-Link liefe sonst mit den Rechten des Betrachters.
-                foreach (var r in block.Rows.Where(r => !Uri.TryCreate(r.Url, UriKind.Absolute, out var u) || u.Scheme is not ("https" or "http")))
+                foreach (var r in block.Rows.Where(r => !IsWebsite(r.Url)))
                     errors.Add($"{where}: „{r.Url}“ ({r.Label}) ist keine Webadresse.");
                 break;
             case CommandAidBlock.Picture:
@@ -128,7 +164,11 @@ public static class CommandAidValidator
             case CommandAidBlock.KeywordList:
                 Required(block.Keywords.Count > 0 && block.Keywords.All(k => k.Name.Length > 0), "keywords/name");
                 break;
-            case CommandAidBlock.KeywordSearch:
+            case CommandAidBlock.Gauges:
+                Required(block.Rows.Count > 0 && block.Rows.All(r => r.Label.Length > 0), "rows/label");
+                foreach (var r in block.Rows.Where(r => !Gauge.IsMatch(r.Text ?? ""))) errors.Add($"{where}: „{r.Text}“ ({r.Label}) ist keine Stationsnummer.");
+                break;
+            case CommandAidBlock.KeywordSearch or CommandAidBlock.FireIndex:
                 break;
             case CommandAidBlock.Link:
                 target(where, block.Page);
@@ -146,6 +186,10 @@ public static class CommandAidValidator
                 break;
             case CommandAidBlock.Number:
                 Required(Id.IsMatch(block.Id ?? "") && !string.IsNullOrWhiteSpace(block.Text) && block.Max is > 0 and <= 20, "id/text/max");
+                break;
+            case CommandAidBlock.Search:
+                Required(!string.IsNullOrWhiteSpace(block.Text), "text (Beschriftung)");
+                Required(block.Entries.Count > 0 && block.Entries.All(e => e.Label.Length > 0 && e.Rows.Count > 0), "entries/label/rows");
                 break;
             default:
                 errors.Add($"{where}: Die Blockart „{block.Type}“ gibt es nicht. Erlaubt: {string.Join(", ", CommandAidBlock.Types)}.");

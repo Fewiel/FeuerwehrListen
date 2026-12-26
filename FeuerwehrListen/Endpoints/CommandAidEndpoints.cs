@@ -31,6 +31,23 @@ public static class CommandAidEndpoints
             return Results.Json(station == null ? new List<WindHour>() : await wind.GetAsync(station));
         });
 
+        app.MapGet("/client-api/command-aid/gauges", async (CommandAidStore store, GaugeService gauges) =>
+        {
+            var stations = store.Json is not { } json ? new() : CommandAidValidator.Parse(json).Pages.SelectMany(p => p.Blocks)
+                .Where(b => b.Type == CommandAidBlock.Gauges).SelectMany(b => b.Rows).Select(r => r.Text!).ToHashSet();
+            return Results.Json(stations.Count == 0 ? null : await gauges.GetAsync(stations));
+        });
+
+        app.MapGet("/client-api/command-aid/fire-index", async (FireIndexService fire) => Results.Json(await fire.GetAsync()));
+
+        app.MapGet("/client-api/command-aid/fire-index/{day:int}", async (int day, HttpContext http, FireIndexService fire) =>
+        {
+            if (await fire.MapAsync(day) is not { } png) return Results.NotFound();
+            http.Response.Headers["X-Content-Type-Options"] = "nosniff";
+            http.Response.Headers.CacheControl = "private, max-age=3600";
+            return Results.File(png, "image/png");
+        });
+
         var admin = app.MapGroup("/client-api/admin/command-aid").RequireAuthorization("Admin").DisableAntiforgery();
 
         admin.MapGet("/status", (CommandAidStore store) => Results.Json(new

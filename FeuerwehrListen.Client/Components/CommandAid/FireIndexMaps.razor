@@ -1,0 +1,36 @@
+@using FeuerwehrListen.Client.Models
+@inject CommandAidService Aid
+
+@* Graslandfeuerindex: amtliche Karten des DWD, heute gross und die Folgetage klein. *@
+@if (_info is { } info)
+{
+    <p class="text-muted mb-2">Stand: @info.Issued.ToLocalTime().ToString("dd.MM.yyyy, HH:mm") Uhr</p>
+    <img src="@CommandAidService.FireIndexUrl(info, 0)" alt="Karte des Graslandfeuerindex für Deutschland" class="d-block w-100 mb-3" style="max-width:560px;background:#fff;" />
+    @if (info.Maps > 1)
+    {
+        <h2>Folgetage</h2>
+        <div class="row g-2 mx-0 mb-3" style="max-width:800px;">
+            @for (var day = 1; day < info.Maps; day++)
+            {
+                <div class="col-6 col-md-3">
+                    <img src="@CommandAidService.FireIndexUrl(info, day)" alt="Karte des Graslandfeuerindex, Tag @day" class="d-block w-100" style="background:#fff;" />
+                </div>
+            }
+        </div>
+    }
+}
+else
+{
+    <p>@(_loading ? "Karte wird geladen …" : "Die Karte ist gerade nicht abrufbar. Mit Netz erneut öffnen.")</p>
+}
+
+@code {
+    private FireIndexInfo? _info;
+    private bool _loading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _info = await Aid.GetFireIndexAsync();
+        _loading = false;
+    }
+}
