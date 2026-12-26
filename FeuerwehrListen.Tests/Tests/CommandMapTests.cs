@@ -185,6 +185,15 @@ public class CommandMapTests
         Assert.That(errors, Does.Contain("„nah-t50_1_0.webp“ fehlt").And.Contain("„note“").And.Contain("„area“").And.Contain("javascript"));
     }
 
+    [Test]
+    public void Direktauswahl_zeigt_Fahrzeuge_der_eigenen_Gemeinde_ohne_Ortsnamen()
+    {
+        var map = new CommandAidMap { Name = "Aldorf", Vehicles = { new() { Name = "Süddorf HLF20 01" }, new() { Name = "Rettung RTW 1", Info = "Wache Aldorf" }, new() { Name = "Aldorf HLF20 01" } } };
+        Assert.That(map.OwnVehicles().Select(map.ShortName), Is.EqualTo(new[] { "HLF20 01", "Rettung RTW 1" }));
+        map.Name = "";
+        Assert.That(map.OwnVehicles(), Is.Empty);
+    }
+
     [TestCase("hlf 20", new[] { "Aldorf 01 HLF20 01", "Süddorf 02 HLF20 01" })]
     [TestCase("sued hlf20", new[] { "Süddorf 02 HLF20 01" })]
     [TestCase("SÜDDORF", new[] { "Süddorf 02 HLF20 01", "Aldorf 01 MTF 01" })]

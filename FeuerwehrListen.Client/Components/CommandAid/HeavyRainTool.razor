@@ -2,7 +2,9 @@
 @inject IJSRuntime JS
 
 @* Starkregenkarte: Der Regler waehlt eine der berechneten Regenmengen, die Karte zeigt die Wassertiefen dazu. *@
-<div class="ca-panel mb-2 py-2">
+<MapCanvas @ref="_canvas" Map="Map" OnTap="TapAsync" OnSite="SiteAsync" SiteDetails="@_depth" Content="Content()" />
+
+<div class="ca-panel mt-2 mb-0 py-2">
     <label class="fw-semibold" for="ca-rain">Regenmenge: @Step.Title</label>
     <input id="ca-rain" type="range" class="form-range ca-rain ca-noprint" min="0" max="@(Rain.Steps.Count - 1)" step="1" aria-valuetext="@Step.Label, @Step.Title" value="@_step" @oninput="ChangeAsync" />
     <div class="d-flex justify-content-between ca-noprint" aria-hidden="true">
@@ -10,8 +12,6 @@
     </div>
     <div class="ca-text">@(Step.Info ?? " ")</div>
 </div>
-
-<MapCanvas @ref="_canvas" Map="Map" OnTap="TapAsync" OnSite="SiteAsync" SiteDetails="@_depth" Content="Content()" />
 
 <div class="ca-depths mt-2" aria-label="Wassertiefe">
     @foreach (var depth in Rain.Depths) { <span><i style="background:@depth.Color;"></i>@depth.Text</span> }

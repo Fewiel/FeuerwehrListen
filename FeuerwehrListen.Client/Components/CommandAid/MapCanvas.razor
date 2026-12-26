@@ -263,6 +263,9 @@
     [JSInvokable]
     public Task Moved(int index, double x, double y) => OnMove.InvokeAsync((index, new MapPoint(x, y)));
 
+    /// <summary>Holt die Karte ins Bild, wenn sie beim Blaettern darunter ganz oder zum Teil verschwunden ist.</summary>
+    public ValueTask ScrollToAsync() => JS.InvokeVoidAsync("commandMap.scrollTo", _id);
+
     public ValueTask FocusAsync(MapPoint at, int radius) => JS.InvokeVoidAsync("commandMap.focus", _id, at.X, at.Y, radius);
 
     /// <summary>Zeigt alle Punkte auf einmal.</summary>

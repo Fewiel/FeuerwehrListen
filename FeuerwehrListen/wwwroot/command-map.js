@@ -9,7 +9,7 @@ window.commandMap = (function () {
     var LAYERS = ["forest", "housing", "industry", "green", "sport", "school", "lake", "parking", "stream",
         "rail", "building", "track", "sideRoad", "road", "mainRoad", "border", "houseNumber", "farmName"];
     var UNITS_PER_METER = 5;
-    var MIN_SCALE = 0.012, MAX_SCALE = 4, START_SCALE = 0.22; // Pixel je Meter
+    var MIN_SCALE = 0.012, MAX_SCALE = 8, START_SCALE = 0.22; // Pixel je Meter
     var LIMIT = 20000;   // Meter: weiter kann man die Karte nicht wegschieben
     var OVERSIZE = 1.4;  // Grundkarte groesser als der Ausschnitt, damit beim Schieben am Rand nichts fehlt
     var FONT = "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
@@ -298,7 +298,9 @@ window.commandMap = (function () {
     // ---- Lagedarstellung ----
 
     var SIGNS_URL = "taktische-zeichen.json?v=1";
-    var SIGN_WIDTH = 56, SIGN_HEIGHT = 38; // Pixel; der Treffer beim Antippen rechnet in SketchGeometry.cs
+    // Ein Zeichen ist auf der Karte immer gleich gross, kleiner als ein Haus: 8 m breit. Weit herausgezoomt bleibt es
+    // gerade noch zu finden. Den Treffer beim Antippen rechnet SketchGeometry.cs.
+    var SIGN_METERS = 8, SIGN_RATIO = 38 / 56, SIGN_LEAST = 14, SIGN_LABELS_FROM = 1.1;
     var signs = null, signsLoading = false;
 
     function loadSigns() {
@@ -332,8 +334,8 @@ window.commandMap = (function () {
         var view = map.view;
         function X(p) { return (p.x - view.x) * view.scale + map.width / 2; }
         function Y(p) { return (p.y - view.y) * view.scale + map.height / 2; }
-        function text(value, x, y, color) {
-            c.font = "bold 13px " + FONT; c.lineWidth = 4; c.lineJoin = "round";
+        function text(value, x, y, color, size) {
+            c.font = "bold " + (size || 13) + "px " + FONT; c.lineWidth = 4; c.lineJoin = "round";
             c.strokeStyle = "rgba(255,255,255,.95)"; c.strokeText(value, x, y);
             c.fillStyle = color; c.fillText(value, x, y);
         }
@@ -388,13 +390,17 @@ window.commandMap = (function () {
             text(s.label, X(at), Y(at) - (s.kind === "area" ? 0 : 14), s.color);
         });
         sketch.symbols.forEach(function (s, index) {
-            var image = signImage(s.name), x = Math.round(X(s) - SIGN_WIDTH / 2), y = Math.round(Y(s) - SIGN_HEIGHT / 2);
-            c.fillStyle = "#fff"; c.fillRect(x, y, SIGN_WIDTH, SIGN_HEIGHT);
-            if (image) c.drawImage(image, x, y, SIGN_WIDTH, SIGN_HEIGHT);
+            var image = signImage(s.name), width = Math.max(SIGN_LEAST, SIGN_METERS * view.scale), height = width * SIGN_RATIO;
+            var x = X(s) - width / 2, y = Y(s) - height / 2;
+            c.fillStyle = "#fff"; c.fillRect(x, y, width, height);
+            if (image) c.drawImage(image, x, y, width, height);
             var chosen = index === sketch.selectedSymbol;
-            c.strokeStyle = chosen ? DANGER : "#555"; c.lineWidth = chosen ? 3 : 1; c.strokeRect(x, y, SIGN_WIDTH, SIGN_HEIGHT);
-            if (s.top) text(s.top, X(s), y - 9, "#111");
-            if (s.bottom) text(s.bottom, X(s), y + SIGN_HEIGHT + 10, "#111");
+            c.strokeStyle = chosen ? DANGER : "#555"; c.lineWidth = chosen ? 3 : 1; c.strokeRect(x, y, width, height);
+            // Beschriftung erst, wenn einzelne Haeuser zu erkennen sind: sonst verdeckt sie die Karte.
+            if (!chosen && view.scale < SIGN_LABELS_FROM) return;
+            var size = clamp(height / 2, 10, 13);
+            if (s.top) text(s.top, X(s), y - size * 0.7, "#111", size);
+            if (s.bottom) text(s.bottom, X(s), y + height + size * 0.8, "#111", size);
         });
     }
 
@@ -406,7 +412,7 @@ window.commandMap = (function () {
             return Math.abs((p.x - map.view.x) * map.view.scale + map.width / 2 - x) <= dx && Math.abs((p.y - map.view.y) * map.view.scale + map.height / 2 - y) <= dy;
         }
         var symbol = sketch.symbols[sketch.selectedSymbol], shape = sketch.shapes[sketch.selectedShape];
-        if (symbol && near(symbol, SIGN_WIDTH / 2 + 8, SIGN_HEIGHT / 2 + 8)) return { index: 0, point: symbol, x: symbol.x, y: symbol.y };
+        if (symbol && near(symbol, Math.max(22, SIGN_METERS / 2 * map.view.scale + 8), 22)) return { index: 0, point: symbol, x: symbol.x, y: symbol.y };
         if (shape) for (var i = shape.points.length - 1; i >= 0; i--)
             if (near(shape.points[i], 22, 22)) return { index: i, point: shape.points[i], x: shape.points[i].x, y: shape.points[i].y };
         return null;
@@ -675,6 +681,7 @@ window.commandMap = (function () {
             map.view = { x: x, y: y, scale: clamp(Math.min(map.width, map.height) / (2.15 * radius), MIN_SCALE, MAX_SCALE) };
             draw(map, true);
         },
+        scrollTo: function (id) { var map = maps[id]; if (map) map.canvas.scrollIntoView({ block: "nearest", behavior: "smooth" }); },
         zoom: function (id, factor) { var map = maps[id]; if (map) move(map, map.width / 2, map.height / 2, 0, 0, factor); },
         detach: function (id) { var map = maps[id]; if (map) { clearTimeout(map.timer); clearTimeout(map.rainTimer); map.stop(); delete maps[id]; } }
     };

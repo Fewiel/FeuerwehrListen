@@ -25,6 +25,16 @@ public sealed class CommandAidMap
     /// <summary>Oertliche Fahrzeuge fuer die Lagedarstellung.</summary>
     public List<CommandAidVehicle> Vehicles { get; set; } = new();
 
+    /// <summary>Fahrzeuge der eigenen Gemeinde (Name oder Standort nennt sie) fuer die Direktauswahl.</summary>
+    public List<CommandAidVehicle> OwnVehicles() => CommandAidVehicle.Search(Vehicles, Name);
+
+    /// <summary>"Musterstadt HLF20 01" heisst in Musterstadt nur "HLF20 01".</summary>
+    public string ShortName(CommandAidVehicle vehicle)
+    {
+        var rest = string.Join(' ', vehicle.Name.Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(word => word != Name));
+        return rest.Length > 0 ? rest : vehicle.Name;
+    }
+
     /// <summary>Was die Taste "Kritische Infrastruktur" einblendet.</summary>
     public IEnumerable<CommandAidPlace> Infrastructure() => Places.Where(p => Kind(p) is { Critical: true }).Concat(CriticalPlaces);
     public CommandAidPlaceKind? Kind(CommandAidPlace place) => Kinds.Find(k => k.Id == place.Kind);
