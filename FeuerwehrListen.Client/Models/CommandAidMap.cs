@@ -31,14 +31,15 @@ public sealed class CommandAidMap
     /// </summary>
     public List<CommandAidVehicle> QuickVehicles()
     {
-        var chosen = Vehicles.Where(v => v.Quick).ToList();
+        var chosen = Vehicles.Where(v => v.Quick != null).ToList();
         return chosen.Count > 0 ? chosen
             : CommandAidVehicle.Search(Vehicles, Name).Where(v => !v.Name.Contains("Reserve", StringComparison.OrdinalIgnoreCase)).ToList();
     }
 
-    /// <summary>"Musterstadt HLF20 01" heisst in Musterstadt nur "HLF20 01".</summary>
+    /// <summary>Der Name aus dem Paket, sonst ohne Ort: "Musterstadt HLF20 01" heisst in Musterstadt nur "HLF20 01".</summary>
     public string ShortName(CommandAidVehicle vehicle)
     {
+        if (vehicle.Quick != null) return vehicle.Quick;
         var rest = string.Join(' ', vehicle.Name.Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(word => word != Name));
         return rest.Length > 0 ? rest : vehicle.Name;
     }
@@ -69,8 +70,8 @@ public sealed class CommandAidVehicle
     public string Sign { get; set; } = "";
     /// <summary>Standort oder Einheit, wird mit durchsucht.</summary>
     public string? Info { get; set; }
-    /// <summary>Steht in der Direktauswahl der Lagedarstellung.</summary>
-    public bool Quick { get; set; }
+    /// <summary>Name in der Direktauswahl der Lagedarstellung und unter dem Zeichen; null = nur ueber die Suche.</summary>
+    public string? Quick { get; set; }
     /// <summary>Loeschwasser in Litern, wenn bekannt - fuer den Pendelverkehr.</summary>
     public int? Tank { get; set; }
 
