@@ -25,9 +25,16 @@ public sealed class CommandAidMap
     /// <summary>Oertliche Fahrzeuge fuer die Lagedarstellung.</summary>
     public List<CommandAidVehicle> Vehicles { get; set; } = new();
 
-    /// <summary>Fahrzeuge der eigenen Gemeinde (Name oder Standort nennt sie) fuer die Direktauswahl; Reservefahrzeuge findet nur die Suche.</summary>
-    public List<CommandAidVehicle> OwnVehicles() =>
-        CommandAidVehicle.Search(Vehicles, Name).Where(v => !v.Name.Contains("Reserve", StringComparison.OrdinalIgnoreCase)).ToList();
+    /// <summary>
+    /// Fahrzeuge fuer die Direktauswahl: die mit Foto in der Reihenfolge des Pakets. Ohne Fotos die der eigenen Gemeinde
+    /// (Name oder Standort nennt sie); Reservefahrzeuge findet dann nur die Suche.
+    /// </summary>
+    public List<CommandAidVehicle> QuickVehicles()
+    {
+        var pictured = Vehicles.Where(v => v.Picture != null).ToList();
+        return pictured.Count > 0 ? pictured
+            : CommandAidVehicle.Search(Vehicles, Name).Where(v => !v.Name.Contains("Reserve", StringComparison.OrdinalIgnoreCase)).ToList();
+    }
 
     /// <summary>"Musterstadt HLF20 01" heisst in Musterstadt nur "HLF20 01".</summary>
     public string ShortName(CommandAidVehicle vehicle)
@@ -62,6 +69,8 @@ public sealed class CommandAidVehicle
     public string Sign { get; set; } = "";
     /// <summary>Standort oder Einheit, wird mit durchsucht.</summary>
     public string? Info { get; set; }
+    /// <summary>Foto aus dem Paket; solche Fahrzeuge bilden die Direktauswahl der Lagedarstellung.</summary>
+    public string? Picture { get; set; }
     /// <summary>Loeschwasser in Litern, wenn bekannt - fuer den Pendelverkehr.</summary>
     public int? Tank { get; set; }
 
