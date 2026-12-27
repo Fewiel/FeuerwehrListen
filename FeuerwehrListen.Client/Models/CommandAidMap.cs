@@ -26,13 +26,13 @@ public sealed class CommandAidMap
     public List<CommandAidVehicle> Vehicles { get; set; } = new();
 
     /// <summary>
-    /// Fahrzeuge fuer die Direktauswahl: die mit Foto in der Reihenfolge des Pakets. Ohne Fotos die der eigenen Gemeinde
-    /// (Name oder Standort nennt sie); Reservefahrzeuge findet dann nur die Suche.
+    /// Fahrzeuge fuer die Direktauswahl, in der Reihenfolge des Pakets. Ist keines dafuer bestimmt, sind es die der eigenen
+    /// Gemeinde (Name oder Standort nennt sie); Reservefahrzeuge findet dann nur die Suche.
     /// </summary>
     public List<CommandAidVehicle> QuickVehicles()
     {
-        var pictured = Vehicles.Where(v => v.Picture != null).ToList();
-        return pictured.Count > 0 ? pictured
+        var chosen = Vehicles.Where(v => v.Quick).ToList();
+        return chosen.Count > 0 ? chosen
             : CommandAidVehicle.Search(Vehicles, Name).Where(v => !v.Name.Contains("Reserve", StringComparison.OrdinalIgnoreCase)).ToList();
     }
 
@@ -69,8 +69,8 @@ public sealed class CommandAidVehicle
     public string Sign { get; set; } = "";
     /// <summary>Standort oder Einheit, wird mit durchsucht.</summary>
     public string? Info { get; set; }
-    /// <summary>Foto aus dem Paket; solche Fahrzeuge bilden die Direktauswahl der Lagedarstellung.</summary>
-    public string? Picture { get; set; }
+    /// <summary>Steht in der Direktauswahl der Lagedarstellung.</summary>
+    public bool Quick { get; set; }
     /// <summary>Loeschwasser in Litern, wenn bekannt - fuer den Pendelverkehr.</summary>
     public int? Tank { get; set; }
 

@@ -10,8 +10,8 @@
     @if (_own.Count > 0)
     {
         <h2 id="ca-quick-vehicles">Fahrzeuge @Map.Name</h2>
-        <div class="ca-quick @(_own[0].Picture is null ? "" : "ca-quick-photos")" role="group" aria-labelledby="ca-quick-vehicles">
-            @foreach (var vehicle in _own.Where(v => Urls.ContainsKey(v.Sign))) { @Choice(vehicle.Sign, Map.ShortName(vehicle), Map.ShortName(vehicle), vehicle.Picture) }
+        <div class="ca-quick" role="group" aria-labelledby="ca-quick-vehicles">
+            @foreach (var vehicle in _own.Where(v => Urls.ContainsKey(v.Sign))) { @Choice(vehicle.Sign, Map.ShortName(vehicle), Map.ShortName(vehicle)) }
         </div>
     }
 </div>
@@ -20,9 +20,6 @@
     .ca-quick-area h2 { margin: 16px 0 6px; font-size: 1.05rem; }
     .ca-quick { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 6px; }
     .ca-quick button { display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 0; min-height: 62px; padding: 5px 2px; background: #fff; border: 1px solid #E5E1DB; border-radius: 8px; font-size: .75rem; line-height: 1.15; overflow-wrap: anywhere; hyphens: auto; -webkit-hyphens: auto; }
-    .ca-quick-photos { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); }
-    .ca-quick-photos button { padding: 0 0 6px; overflow: hidden; font-size: .9rem; font-weight: 600; }
-    .ca-quick-photos img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; background: #E5E1DB; }
     .ca-quick button[aria-pressed=true] { outline: 3px solid #003B70; outline-offset: -2px; }
 </style>
 
@@ -49,6 +46,6 @@
 
     protected override void OnInitialized() => _own = Map.QuickVehicles();
 
-    private RenderFragment Choice(string sign, string label, string title, string? photo = null) =>
-        @<button type="button" lang="de" aria-pressed="@(Chosen == sign && Label == label ? "true" : "false")" @onclick="() => OnPick.InvokeAsync((sign, label))">@if (photo is null) { <img src="@Urls[sign]" alt="" width="47" height="32" /> } else { <img src="@CommandAidService.FileUrl(photo)" alt="" loading="lazy" /> }@title</button>;
+    private RenderFragment Choice(string sign, string label, string title) =>
+        @<button type="button" lang="de" aria-pressed="@(Chosen == sign && Label == label ? "true" : "false")" @onclick="() => OnPick.InvokeAsync((sign, label))"><img src="@Urls[sign]" alt="" width="47" height="32" />@title</button>;
 }

@@ -152,14 +152,13 @@ public class CommandMapTests
         Assert.That(CommandAidValidator.Check(content, files, Signs), Is.Empty);
 
         content.Map = new() { File = "karte.bin", Name = "M", Lat = 52, Lon = 7, WeatherStation = "../x", Places = { new() { Kind = "x", Name = "Y", Lat = 1, Lon = 1 } },
-            Vehicles = { new() { Name = "Musterstadt 01 HLF20 01", Sign = "FW_HLF20" }, new() { Name = "Musterstadt 03 RW 01", Sign = "FW_HLF20", Picture = "foto.pdf" }, new() { Name = "Musterstadt 02 MTF 01", Sign = "MTF" }, new() { Name = new string('x', 41), Sign = "FW_HLF20" } } };
+            Vehicles = { new() { Name = "Musterstadt 01 HLF20 01", Sign = "FW_HLF20" }, new() { Name = "Musterstadt 02 MTF 01", Sign = "MTF" }, new() { Name = new string('x', 41), Sign = "FW_HLF20" } } };
         var errors = string.Join(" ", CommandAidValidator.Check(content, files, Signs));
         Assert.That(errors, Does.Contain("source"));
         Assert.That(errors, Does.Contain("../x"));
         Assert.That(errors, Does.Contain("Ortsart „x“"));
         Assert.That(errors, Does.Contain("„MTF“ von „Musterstadt 02 MTF 01“"));
         Assert.That(errors, Does.Contain("höchstens 40 Zeichen"));
-        Assert.That(errors, Does.Contain("„foto.pdf“ fehlt").And.Contain("„picture“ von „Musterstadt 03 RW 01“"));
         Assert.That(errors, Does.Not.Contain("„Musterstadt 01 HLF20 01“"));
     }
 
@@ -193,8 +192,8 @@ public class CommandMapTests
         Assert.That(map.QuickVehicles().Select(map.ShortName), Is.EqualTo(new[] { "HLF20 01", "Rettung RTW 1" }));
         map.Name = "";
         Assert.That(map.QuickVehicles(), Is.Empty);
-        map.Vehicles[1].Picture = "rtw.webp";
-        Assert.That(map.QuickVehicles().Select(v => v.Name), Is.EqualTo(new[] { "Rettung RTW 1" }), "Fahrzeuge mit Foto gehen vor");
+        map.Vehicles[1].Quick = true;
+        Assert.That(map.QuickVehicles().Select(v => v.Name), Is.EqualTo(new[] { "Rettung RTW 1" }), "die Auswahl im Paket geht vor");
     }
 
     [TestCase("hlf 20", new[] { "Aldorf 01 HLF20 01", "Süddorf 02 HLF20 01" })]

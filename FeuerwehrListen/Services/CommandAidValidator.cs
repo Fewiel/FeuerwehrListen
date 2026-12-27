@@ -38,8 +38,6 @@ public static class CommandAidValidator
         }
     }
 
-    private static bool IsPicture(string name) => new[] { ".webp", ".jpg", ".png" }.Any(end => name.EndsWith(end, StringComparison.OrdinalIgnoreCase));
-
     /// <summary>Alle Fehler im Klartext; leer = in Ordnung. <paramref name="files"/>: Dateien des Pakets, <paramref name="signs"/>: Namen der taktischen Zeichen.</summary>
     public static List<string> Check(CommandAidContent content, IReadOnlySet<string> files, IReadOnlySet<string> signs)
     {
@@ -110,11 +108,6 @@ public static class CommandAidValidator
             errors.Add($"{where}: Der Ort „{place.Name}“ hat keinen Namen oder keine gültige Lage.");
         foreach (var vehicle in map.Vehicles)
         {
-            if (vehicle.Picture != null)
-            {
-                file($"{where}, Fahrzeug „{vehicle.Name}“", vehicle.Picture);
-                if (!IsPicture(vehicle.Picture)) errors.Add($"{where}: „picture“ von „{vehicle.Name}“ muss ein Bild (.webp, .jpg, .png) nennen.");
-            }
             if (string.IsNullOrWhiteSpace(vehicle.Name) || vehicle.Name.Length > CommandAidVehicle.MaxName) errors.Add($"{where}: Das Fahrzeug „{vehicle.Name}“ braucht einen Namen mit höchstens {CommandAidVehicle.MaxName} Zeichen.");
             if (vehicle.Tank is < 1 or > 100000) errors.Add($"{where}: „tank“ von „{vehicle.Name}“ muss die Wassermenge in Litern sein.");
             if (!signs.Contains(vehicle.Sign)) errors.Add($"{where}: Das Zeichen „{vehicle.Sign}“ von „{vehicle.Name}“ gibt es nicht (siehe taktische-zeichen.json).");
