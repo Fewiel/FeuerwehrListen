@@ -152,13 +152,14 @@ public class CommandMapTests
         Assert.That(CommandAidValidator.Check(content, files, Signs), Is.Empty);
 
         content.Map = new() { File = "karte.bin", Name = "M", Lat = 52, Lon = 7, WeatherStation = "../x", Places = { new() { Kind = "x", Name = "Y", Lat = 1, Lon = 1 } },
-            Vehicles = { new() { Name = "Musterstadt 01 HLF20 01", Sign = "FW_HLF20" }, new() { Name = "Musterstadt 02 MTF 01", Sign = "MTF" }, new() { Name = new string('x', 41), Sign = "FW_HLF20" } } };
+            Vehicles = { new() { Name = "Musterstadt 01 HLF20 01", Sign = "FW_HLF20" }, new() { Name = "Musterstadt 03 RW 01", Sign = "FW_RW", Quick = "" }, new() { Name = "Musterstadt 02 MTF 01", Sign = "MTF" }, new() { Name = new string('x', 41), Sign = "FW_HLF20" } } };
         var errors = string.Join(" ", CommandAidValidator.Check(content, files, Signs));
         Assert.That(errors, Does.Contain("source"));
         Assert.That(errors, Does.Contain("../x"));
         Assert.That(errors, Does.Contain("Ortsart „x“"));
         Assert.That(errors, Does.Contain("„MTF“ von „Musterstadt 02 MTF 01“"));
         Assert.That(errors, Does.Contain("höchstens 40 Zeichen"));
+        Assert.That(errors, Does.Contain("„quick“ von „Musterstadt 03 RW 01“"));
         Assert.That(errors, Does.Not.Contain("„Musterstadt 01 HLF20 01“"));
     }
 
@@ -183,6 +184,17 @@ public class CommandMapTests
         content.HeavyRain.Links.Add(new() { Label = "Böse", Url = "javascript:alert(1)" });
         var errors = string.Join(" ", CommandAidValidator.Check(content, files, Signs));
         Assert.That(errors, Does.Contain("„nah-t50_1_0.webp“ fehlt").And.Contain("„note“").And.Contain("„area“").And.Contain("javascript"));
+    }
+
+    [Test]
+    public void Direktauswahl_zeigt_Fahrzeuge_der_eigenen_Gemeinde_ohne_Ortsnamen()
+    {
+        var map = new CommandAidMap { Name = "Aldorf", Vehicles = { new() { Name = "Süddorf HLF20 01" }, new() { Name = "Rettung RTW 1", Info = "Wache Aldorf" }, new() { Name = "Aldorf HLF20 01" }, new() { Name = "Rettung Aldorf NEF Reserve" } } };
+        Assert.That(map.QuickVehicles().Select(map.ShortName), Is.EqualTo(new[] { "HLF20 01", "Rettung RTW 1" }));
+        map.Name = "";
+        Assert.That(map.QuickVehicles(), Is.Empty);
+        map.Vehicles[1].Quick = "RTW";
+        Assert.That(map.QuickVehicles().Select(map.ShortName), Is.EqualTo(new[] { "RTW" }), "die Auswahl im Paket geht vor");
     }
 
     [TestCase("hlf 20", new[] { "Aldorf 01 HLF20 01", "Süddorf 02 HLF20 01" })]

@@ -7,8 +7,10 @@ public static class SketchGeometry
 {
     /// <summary>So nah (in Pixeln) muss man Linie oder Rand treffen.</summary>
     private const int Reach = 18;
-    /// <summary>Halbe Groesse eines Zeichens in Pixeln samt etwas Rand, passend zu command-map.js.</summary>
-    private const int HalfWidth = 32, HalfHeight = 24;
+    /// <summary>Halbe Breite eines Zeichens in Metern, passend zu command-map.js.</summary>
+    private const double HalfSign = 4;
+    /// <summary>So nah (in Pixeln) muss man ein Zeichen treffen, auch wenn es kleiner gezeichnet ist.</summary>
+    private const int SignReach = 22;
 
     public static MapPoint At(CommandAidMap map, SketchSymbol symbol) => MapGeometry.At(map, symbol.Lat, symbol.Lon);
 
@@ -17,9 +19,9 @@ public static class SketchGeometry
     /// <summary>Zeichen oder Zeichnung unter dem Finger; was obenauf liegt, zuerst.</summary>
     public static object? Hit(CommandAidMap map, SituationSketch sketch, MapPoint tap, double metersPerPixel)
     {
-        var symbol = sketch.Symbols.LastOrDefault(s => At(map, s) is var at
-            && Math.Abs(at.X - tap.X) <= HalfWidth * metersPerPixel && Math.Abs(at.Y - tap.Y) <= HalfHeight * metersPerPixel);
-        if (symbol != null) return symbol;
+        // Zeichen stehen Haus an Haus: Das naechste gilt, bei gleichem Abstand das obere.
+        var symbol = sketch.Symbols.AsEnumerable().Reverse().MinBy(s => At(map, s).DistanceTo(tap));
+        if (symbol != null && At(map, symbol).DistanceTo(tap) <= Math.Max(HalfSign, SignReach * metersPerPixel)) return symbol;
         var reach = Reach * metersPerPixel;
         // Erst Linien und Raender, Abschnitte zuletzt: sonst verdeckt eine grosse Flaeche alles, was in ihr liegt.
         return sketch.Shapes.LastOrDefault(s => EdgeDistance(Points(map, s), s, tap) <= reach)

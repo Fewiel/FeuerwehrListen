@@ -1,0 +1,51 @@
+@using FeuerwehrListen.Client.Models
+
+@* Direktauswahl unter der Karte: haeufige taktische Zeichen und die Fahrzeuge der eigenen Gemeinde. *@
+<div class="ca-quick-area ca-noprint mt-3">
+    <h2 id="ca-quick-signs">Häufige Zeichen</h2>
+    <div class="ca-quick" role="group" aria-labelledby="ca-quick-signs">
+        @foreach (var name in Frequent.Where(Urls.ContainsKey)) { @Choice(name, "", Titles[name]) }
+    </div>
+    <button class="btn btn-outline-primary w-100 mt-2" style="min-height:48px;" @onclick="OnMore"><i class="bi bi-search me-2"></i>@(Map.Vehicles.Count > 0 ? "Alle Zeichen und Fahrzeuge" : "Alle Zeichen")</button>
+    @if (_own.Count > 0)
+    {
+        <h2 id="ca-quick-vehicles">Fahrzeuge @Map.Name</h2>
+        <div class="ca-quick" role="group" aria-labelledby="ca-quick-vehicles">
+            @foreach (var vehicle in _own.Where(v => Urls.ContainsKey(v.Sign))) { @Choice(vehicle.Sign, Map.ShortName(vehicle), Map.ShortName(vehicle)) }
+        </div>
+    }
+</div>
+
+<style>
+    .ca-quick-area h2 { margin: 16px 0 6px; font-size: 1.05rem; }
+    .ca-quick { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 6px; }
+    .ca-quick button { display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 0; min-height: 62px; padding: 5px 2px; background: #fff; border: 1px solid #E5E1DB; border-radius: 8px; font-size: .75rem; line-height: 1.15; overflow-wrap: anywhere; hyphens: auto; -webkit-hyphens: auto; }
+    .ca-quick button[aria-pressed=true] { outline: 3px solid #003B70; outline-offset: -2px; }
+</style>
+
+@code {
+    /// <summary>Vorauswahl, Namen aus taktische-zeichen.json.</summary>
+    private static readonly string[] Frequent =
+    {
+        "Entstehungsbrand", "fortentwickelter_Brand", "Vollbrand", "Brandbekaempfung",
+        "akute_Gefahr", "elektrische_Gefahr", "gefaehrliche_Stoffe", "Technische_Hilfe",
+        "betroffene_Person", "vermisste_Person", "verletzte_Person", "gerettete_Person",
+        "Einsatzleiter", "Einsatzabschnittsleiter", "Bereitstellungsraum", "RD_Patientanablage"
+    };
+
+    [Parameter, EditorRequired] public CommandAidMap Map { get; set; } = default!;
+    [Parameter, EditorRequired] public Dictionary<string, string> Urls { get; set; } = default!;
+    [Parameter, EditorRequired] public Dictionary<string, string> Titles { get; set; } = default!;
+    /// <summary>Zeichen und Beschriftung, die der naechste Tipp auf die Karte setzt.</summary>
+    [Parameter] public string? Chosen { get; set; }
+    [Parameter] public string Label { get; set; } = "";
+    [Parameter] public EventCallback<(string Sign, string Label)> OnPick { get; set; }
+    [Parameter] public EventCallback OnMore { get; set; }
+
+    private List<CommandAidVehicle> _own = new();
+
+    protected override void OnInitialized() => _own = Map.QuickVehicles();
+
+    private RenderFragment Choice(string sign, string label, string title) =>
+        @<button type="button" lang="de" aria-pressed="@(Chosen == sign && Label == label ? "true" : "false")" @onclick="() => OnPick.InvokeAsync((sign, label))"><img src="@Urls[sign]" alt="" width="47" height="32" />@title</button>;
+}

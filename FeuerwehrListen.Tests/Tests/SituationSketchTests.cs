@@ -30,10 +30,21 @@ public class SituationSketchTests
         var sketch = new SituationSketch { Symbols = { symbol }, Shapes = { line, area, circle } };
 
         Assert.That(SketchGeometry.Hit(Map, sketch, new MapPoint(10, 5), 1), Is.SameAs(symbol));
+        Assert.That(SketchGeometry.Hit(Map, sketch, new MapPoint(30, 100), 5), Is.SameAs(symbol), "weit herausgezoomt zaehlt die Fingerbreite");
         Assert.That(SketchGeometry.Hit(Map, sketch, new MapPoint(150, 10), 1), Is.SameAs(line), "liegt in der Flaeche, die Linie geht vor");
         Assert.That(SketchGeometry.Hit(Map, sketch, new MapPoint(150, 150), 1), Is.SameAs(area));
         Assert.That(SketchGeometry.Hit(Map, sketch, new MapPoint(1050, 0), 1), Is.SameAs(circle));
         Assert.That(SketchGeometry.Hit(Map, sketch, new MapPoint(600, 0), 1), Is.Null);
+    }
+
+    [Test]
+    public void Antippen_trifft_bei_Zeichen_an_Nachbarhaeusern_das_naechste()
+    {
+        SketchSymbol Sign(double x) => MapGeometry.Position(Map, new MapPoint(x, 0)) is var (lat, lon) ? new() { Name = "Vollbrand", Lat = lat, Lon = lon } : default!;
+        var (left, right) = (Sign(0), Sign(15));
+        var sketch = new SituationSketch { Symbols = { left, right } };
+        Assert.That(SketchGeometry.Hit(Map, sketch, new MapPoint(5, 0), 1), Is.SameAs(left));
+        Assert.That(SketchGeometry.Hit(Map, sketch, new MapPoint(10, 0), 1), Is.SameAs(right));
     }
 
     [Test]

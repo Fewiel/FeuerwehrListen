@@ -16,8 +16,9 @@ else
     <SketchFiles OnOpened="OpenedAsync" SignNames="_titles.Keys.ToHashSet()" />
     <SketchHeader Sketch="Sketch" OnChanged="SaveAsync" />
 
-    @if (_picking) { <SketchSignPicker Groups="_groups" Vehicles="Map.Vehicles" OnPick="name => Pick(name)" OnPickVehicle="v => Pick(v.Sign, v.Name)" OnClose="() => _picking = false" /> }
-    <div class="ca-noprint mb-2" role="status">
+    <MapCanvas @ref="_canvas" Map="Map" OnTap="TapAsync" OnMove="MoveAsync" OnReady="FitAsync" IgnoresSites="_placing is not null || _draft is not null" Content="Content()" />
+
+    <div class="ca-noprint mt-2" role="status">
         @if (_placing is { } placing)
         {
             <div class="ca-panel mb-0 py-2 d-flex align-items-center flex-wrap" style="gap:12px;">
@@ -40,10 +41,9 @@ else
                 </div>
             </div>
         }
-        else if (!_picking)
+        else
         {
             <div class="d-flex flex-wrap" style="gap:6px;">
-                <button class="btn btn-primary px-2" style="min-height:48px;flex:1 0 auto;" @onclick="() => { _picking = true; _selected = null; }"><i class="bi bi-plus-lg me-1"></i>Zeichen setzen</button>
                 @foreach (var (kind, title) in Kinds)
                 {
                     <button class="btn btn-outline-primary px-2" style="min-height:48px;flex:1 0 auto;" @onclick="() => Draw(kind)">@title</button>
@@ -51,14 +51,13 @@ else
             </div>
         }
     </div>
-
-    <MapCanvas @ref="_canvas" Map="Map" OnTap="TapAsync" OnMove="MoveAsync" OnReady="FitAsync" IgnoresSites="_placing is not null || _draft is not null" Content="Content()" />
-
     @if (_selected is not null)
     {
         <SketchDetails Map="Map" Item="_selected" Title="@Title(_selected)" OnChanged="SaveAsync" OnDelete="DeleteAsync" OnClose="() => _selected = null" />
     }
-    else if (_placing is null && _draft is null && !IsEmpty) { <p class="mt-2 ca-noprint">Tippe auf ein Zeichen oder eine Zeichnung, um sie zu beschriften, zu verschieben oder zu löschen.</p> }
+    else if (_placing is null && _draft is null && !IsEmpty) { <p class="mt-2 mb-0 ca-noprint">Tippe auf ein Zeichen oder eine Zeichnung, um sie zu beschriften, zu verschieben oder zu löschen.</p> }
+    @if (_picking) { <SketchSignPicker Groups="_groups" Vehicles="Map.Vehicles" OnPick="name => PickAsync(name)" OnPickVehicle="v => PickAsync(v.Sign, v.Name)" OnClose="() => _picking = false" /> }
+    else if (_draft is null) { <SketchQuickSigns Map="Map" Urls="_urls" Titles="_titles" Chosen="@_placing" Label="@_label" OnPick="p => PickAsync(p.Sign, p.Label)" OnMore="() => { Cancel(); _picking = true; }" /> }
 
     @if (!IsEmpty)
     {
@@ -135,16 +134,19 @@ else
 
     private Task SaveAsync() => Sketches.SaveAsync();
 
-    private void Pick(string name, string label = "")
+    private async Task PickAsync(string name, string label = "")
     {
         _picking = false;
-        _placing = name;
-        _label = label;
+        _selected = null;
+        // Noch einmal dasselbe angetippt: doch nicht setzen.
+        (_placing, _label) = _placing == name && _label == label ? (null, "") : (name, label);
+        if (_placing != null) await _canvas!.ScrollToAsync();
     }
 
     private void Draw(string kind)
     {
         _selected = null;
+        _picking = false;
         _draft = kind == SketchShape.Section ? SituationSketches.NewSection(Sketch) : new SketchShape { Kind = kind, Radius = kind == SketchShape.Circle ? 50 : 0 };
     }
 
@@ -156,9 +158,9 @@ else
         if (_placing != null)
         {
             var symbol = new SketchSymbol { Name = _placing, Lat = lat, Lon = lon, Bottom = _label };
+            // Nicht gleich auswaehlen: Das Feld zum Beschriften schoebe die Direktauswahl weg, und oft folgt das naechste Zeichen.
             Sketch.Symbols.Add(symbol);
             _placing = null;
-            _selected = symbol;
             await SaveAsync();
         }
         else if (_draft != null)
@@ -207,7 +209,8 @@ else
         _picking = false;
         _selected = item;
         var at = item is SketchSymbol symbol ? SketchGeometry.At(Map, symbol) : SketchGeometry.Points(Map, (SketchShape)item)[0];
-        await _canvas!.FocusAsync(at, 300);
+        await _canvas!.FocusAsync(at, item is SketchSymbol ? 60 : 300);
+        await _canvas.ScrollToAsync();
     }
 
     private async Task PrintAsync()

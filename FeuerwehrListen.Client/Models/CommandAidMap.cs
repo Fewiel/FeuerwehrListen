@@ -25,6 +25,25 @@ public sealed class CommandAidMap
     /// <summary>Oertliche Fahrzeuge fuer die Lagedarstellung.</summary>
     public List<CommandAidVehicle> Vehicles { get; set; } = new();
 
+    /// <summary>
+    /// Fahrzeuge fuer die Direktauswahl, in der Reihenfolge des Pakets. Ist keines dafuer bestimmt, sind es die der eigenen
+    /// Gemeinde (Name oder Standort nennt sie); Reservefahrzeuge findet dann nur die Suche.
+    /// </summary>
+    public List<CommandAidVehicle> QuickVehicles()
+    {
+        var chosen = Vehicles.Where(v => v.Quick != null).ToList();
+        return chosen.Count > 0 ? chosen
+            : CommandAidVehicle.Search(Vehicles, Name).Where(v => !v.Name.Contains("Reserve", StringComparison.OrdinalIgnoreCase)).ToList();
+    }
+
+    /// <summary>Der Name aus dem Paket, sonst ohne Ort: "Musterstadt HLF20 01" heisst in Musterstadt nur "HLF20 01".</summary>
+    public string ShortName(CommandAidVehicle vehicle)
+    {
+        if (vehicle.Quick != null) return vehicle.Quick;
+        var rest = string.Join(' ', vehicle.Name.Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(word => word != Name));
+        return rest.Length > 0 ? rest : vehicle.Name;
+    }
+
     /// <summary>Was die Taste "Kritische Infrastruktur" einblendet.</summary>
     public IEnumerable<CommandAidPlace> Infrastructure() => Places.Where(p => Kind(p) is { Critical: true }).Concat(CriticalPlaces);
     public CommandAidPlaceKind? Kind(CommandAidPlace place) => Kinds.Find(k => k.Id == place.Kind);
@@ -51,6 +70,8 @@ public sealed class CommandAidVehicle
     public string Sign { get; set; } = "";
     /// <summary>Standort oder Einheit, wird mit durchsucht.</summary>
     public string? Info { get; set; }
+    /// <summary>Name in der Direktauswahl der Lagedarstellung und unter dem Zeichen; null = nur ueber die Suche.</summary>
+    public string? Quick { get; set; }
     /// <summary>Loeschwasser in Litern, wenn bekannt - fuer den Pendelverkehr.</summary>
     public int? Tank { get; set; }
 

@@ -109,6 +109,7 @@ public static class CommandAidValidator
         foreach (var vehicle in map.Vehicles)
         {
             if (string.IsNullOrWhiteSpace(vehicle.Name) || vehicle.Name.Length > CommandAidVehicle.MaxName) errors.Add($"{where}: Das Fahrzeug „{vehicle.Name}“ braucht einen Namen mit höchstens {CommandAidVehicle.MaxName} Zeichen.");
+            if (vehicle.Quick != null && (string.IsNullOrWhiteSpace(vehicle.Quick) || vehicle.Quick.Length > CommandAidVehicle.MaxName)) errors.Add($"{where}: „quick“ von „{vehicle.Name}“ braucht einen Namen mit höchstens {CommandAidVehicle.MaxName} Zeichen.");
             if (vehicle.Tank is < 1 or > 100000) errors.Add($"{where}: „tank“ von „{vehicle.Name}“ muss die Wassermenge in Litern sein.");
             if (!signs.Contains(vehicle.Sign)) errors.Add($"{where}: Das Zeichen „{vehicle.Sign}“ von „{vehicle.Name}“ gibt es nicht (siehe taktische-zeichen.json).");
         }

@@ -229,12 +229,17 @@ werden angetippt; die App sucht möglichst einen Rundkurs, wahlweise den kürzes
 
 Reiter der Karte: taktische Zeichen und Zeichnungen (Linie, Fläche, Kreis, Einsatzabschnitt), nach dem Vorbild von
 [LAGEskizze](https://github.com/eftas/LAGEskizze). Zeichen lassen sich setzen, ziehen, oben und unten beschriften und
-kommentieren. Zusätzliche Angaben im Inhaltspaket braucht sie nicht.
+kommentieren. Zusätzliche Angaben im Inhaltspaket braucht sie nicht. Zeichen sind auf der Karte immer 8 m breit, also
+kleiner als ein Haus, und wachsen beim Vergrößern mit ihr. Weit herausgezoomt bleiben sie gerade noch sichtbar, die
+Beschriftung erscheint erst, wenn einzelne Häuser zu erkennen sind. Unter der Karte steht eine Direktauswahl
+häufiger Zeichen (Liste in `SketchQuickSigns.razor`), „Alle Zeichen“ öffnet die vollständige Auswahl.
 
 Wer möchte, hinterlegt in `vehicles` **örtliche Fahrzeuge**: `name` (höchstens 40 Zeichen, wird die Beschriftung unter
 dem Zeichen), `sign` (Name aus `wwwroot/taktische-zeichen.json`) und `info` (Standort, wird mit durchsucht). Sie
-erscheinen nur über das Suchfeld „Örtliche Fahrzeuge suchen“, nicht in den Zeichengruppen; ohne `vehicles` fehlt das
-Feld. In einer gespeicherten oder exportierten Lage sind sie gewöhnliche, beschriftete Zeichen.
+erscheinen über das Suchfeld „Örtliche Fahrzeuge suchen“, nicht in den Zeichengruppen; ohne `vehicles` fehlt das
+Feld. Fahrzeuge, die in `name` oder `info` den `name` der Karte nennen, stehen zusätzlich in der Direktauswahl, außer
+mit „Reserve“ im Namen. Mit `quick` (kurzer Name, z. B. `"HLF20"`) legt das Paket die Direktauswahl selbst fest: Dann
+stehen dort nur diese Fahrzeuge, in der Reihenfolge des Pakets, und der kurze Name wird die Beschriftung. In einer gespeicherten oder exportierten Lage sind sie gewöhnliche, beschriftete Zeichen.
 
 * **Räumliche Einsatzabschnitte** sind Vielecke mit Strichpunktgrenze und einem Schild für Bezeichnung und
   Abschnittsleiter. Sie werden als „EA 1“, „EA 2“ … durchgezählt und liegen unter Zeichen und Zeichnungen. In der
