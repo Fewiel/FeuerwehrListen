@@ -26,7 +26,6 @@
             @* bi-calendar ist schon fuer "Geplante Listen" belegt - hier bewusst ein anderes Icon. *@
             @if (M.Calendar) { <a href="kalender" class="@Active("kalender")"><i class="bi bi-calendar3"></i> Kalender</a> }
             @if (M.DutyRoster) { <a href="einsatzfuehrungsdienst" class="@Active("einsatzfuehrungsdienst")"><i class="bi bi-person-badge"></i> EFD</a> }
-            @if (M.CommandAid) { <a href="fuehrungshilfen" class="@Active("fuehrungshilfen")"><i class="bi bi-signpost-split"></i> Führungshilfen</a> }
         }
     </nav>
 
@@ -107,6 +106,7 @@
         <div class="tw-drop-head">Führungskreis</div>
         <a href="fuehrungskreis"><i class="bi bi-journal-text"></i> Protokoll</a>
         <a href="fuehrungskreis/themen"><i class="bi bi-bookmarks"></i> Themen &amp; Bereiche</a>
+        <a href="fuehrungskreis/projekte"><i class="bi bi-kanban"></i> Projekte</a>
         <a href="fuehrungskreis/aufgaben"><i class="bi bi-check2-square"></i> Aufgaben</a>
     </div>
 }
@@ -141,7 +141,6 @@
             @if (M.Defects) { <a href="defects"><i class="bi bi-tools"></i> Mängelliste</a> }
             @if (M.Calendar) { <a href="kalender"><i class="bi bi-calendar3"></i> Kalender</a> }
             @if (M.DutyRoster) { <a href="einsatzfuehrungsdienst"><i class="bi bi-person-badge"></i> Einsatzführungsdienst</a> }
-            @if (M.CommandAid) { <a href="fuehrungshilfen"><i class="bi bi-signpost-split"></i> Führungshilfen</a> }
         }
 
         @if (_authed)
@@ -151,6 +150,7 @@
                 <div class="mm-sect">Führungskreis</div>
                 <a href="fuehrungskreis"><i class="bi bi-journal-text"></i> Protokoll</a>
                 <a href="fuehrungskreis/themen"><i class="bi bi-bookmarks"></i> Themen &amp; Bereiche</a>
+                <a href="fuehrungskreis/projekte"><i class="bi bi-kanban"></i> Projekte</a>
                 <a href="fuehrungskreis/aufgaben"><i class="bi bi-check2-square"></i> Aufgaben</a>
             }
             @if (_canUseLists && (_isAdmin || M.FullAccess))

@@ -204,3 +204,22 @@ auf dem Gerät anmelden → dauerhaftes Cookie `fw_device` (2 Jahre), Gerät gil
 mit den freigegebenen Bereichen, ist aber nicht „angemeldet“ (keine Verwaltung). Mitglieder/Admins
 melden sich obendrauf an. Sperren über „Alle Geräte abmelden“, Passwortwechsel oder Löschen.
 Details: LOGIN-ZUGRIFF.md › Gerätekonten. QA: tools/qa-device-accounts.py, tools/qa-device-browser.py.
+
+## Nachtrag: Projekte (3.33.0)
+
+Projekte laufen über mehrere Sitzungen, etwa „Umbau Gerätehaus“ (Seite `/fuehrungskreis/projekte`, Migration 47).
+
+* **Projekt:** Titel, Beschreibung, Kreis (groß/klein), Status *geplant / läuft / abgeschlossen*,
+  verantwortliche Person, Frist. Sichtbar wie alles im Führungskreis: der kleine Kreis sieht auch die Projekte des großen.
+* **Im Protokoll anhängen:** In der Vorbereitung unter „Projekt anhängen“ oder auf der Projektseite
+  („An nächste Sitzung anhängen“; ohne angelegte Sitzung wird es vorgemerkt). Das Projekt wird ein
+  Tagesordnungspunkt mit Projekt-Kennzeichen. In der Sitzung heißt das Notizfeld „Stand des Projekts“.
+  Ein Projekt steht höchstens einmal im selben Protokoll.
+* **Verlauf:** Die Projektseite sammelt Stand und Beschluss aus allen Sitzungen, mit Link zum Protokoll.
+* **Vertagt:** Wie jeder Tagesordnungspunkt wandert ein nicht besprochener Projektpunkt in die nächste
+  Sitzung, aber nicht mehr, sobald das Projekt abgeschlossen ist.
+* **Aufgaben:** Eine Aufgabe kann einem Projekt zugeordnet werden (Aufgabenseite, Projektseite). Aufgaben,
+  die in der Sitzung aus einem Projektpunkt entstehen, gehören automatisch zum Projekt.
+* **PDF:** Projektpunkte stehen als „TOP n: Projekt: …“ mit Status, Verantwortlichem und Frist.
+* **Löschen:** Punkte und Aufgaben bleiben erhalten, nur die Zuordnung zum Projekt fällt weg.
+* Die Suche im Führungskreis findet Projekte über Titel und Beschreibung.

@@ -70,6 +70,24 @@ public class LeadershipRepository
     public Task<List<LeadershipItem>> GetItemsForTopicAsync(int topicId) =>
         _db.LeadershipItems.Where(x => x.TopicId == topicId || x.AreaId == topicId).OrderByDescending(x => x.CreatedAt).ToListAsync();
 
+    // --- Projekte ---
+    public Task<List<LeadershipProject>> GetProjectsAsync() => _db.LeadershipProjects.OrderBy(x => x.Title).ToListAsync();
+    public Task<LeadershipProject?> GetProjectAsync(int id) => _db.LeadershipProjects.FirstOrDefaultAsync(x => x.Id == id);
+    public async Task<int> InsertProjectAsync(LeadershipProject p) => p.Id = await _db.InsertWithInt32IdentityAsync(p);
+    public Task UpdateProjectAsync(LeadershipProject p) => _db.UpdateAsync(p);
+    public Task<List<LeadershipItem>> GetItemsForProjectAsync(int projectId) =>
+        _db.LeadershipItems.Where(x => x.ProjectId == projectId).OrderByDescending(x => x.CreatedAt).ToListAsync();
+    public Task<List<LeadershipTask>> GetTasksForProjectAsync(int projectId) =>
+        _db.LeadershipTasks.Where(x => x.ProjectId == projectId).OrderBy(x => x.DueDate == null ? 1 : 0).ThenBy(x => x.DueDate).ThenBy(x => x.Id).ToListAsync();
+
+    /// <summary>Projekt loeschen; Punkte und Aufgaben bleiben, verlieren nur die Zuordnung.</summary>
+    public async Task DeleteProjectAsync(int id)
+    {
+        await _db.LeadershipItems.Where(x => x.ProjectId == id).Set(x => x.ProjectId, (int?)null).UpdateAsync();
+        await _db.LeadershipTasks.Where(x => x.ProjectId == id).Set(x => x.ProjectId, (int?)null).UpdateAsync();
+        await _db.LeadershipProjects.Where(x => x.Id == id).DeleteAsync();
+    }
+
     // --- Aufgaben ---
     public Task<List<LeadershipTask>> GetTasksAsync(LeadershipTaskStatus? status = null) =>
         (status is LeadershipTaskStatus st ? _db.LeadershipTasks.Where(x => x.Status == st) : _db.LeadershipTasks)

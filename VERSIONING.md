@@ -105,3 +105,7 @@ Beim Erhöhen von MAJOR/MINOR wird der rechte Teil auf 0 gesetzt.
   Import prüft Wege- und Höhendatei, alte Pegelwerte sind gekennzeichnet
 * **3.32.3** – Führungshilfen: „Alle ausblenden“ steht unter der Karte neben „Kritische Infrastruktur“
 * **3.32.4** – Führungshilfen: Tasten unter der Karte brechen auf schmalen Handys um, statt über den Rand zu ragen
+* **3.33.0** – Führungskreis: Projekte (Status, Verantwortlich, Frist) für den großen und kleinen Kreis,
+  im Protokoll anhängbar, mit Verlauf über die Sitzungen und zugeordneten Aufgaben (Migration 47).
+  Die Führungshilfen (3.16.0 bis 3.32.4) sind wieder entfernt; der Einsatzführungsdienst bleibt, sein
+  Kasten auf „Mein Bereich“ und „Offene Listen“ ebenso

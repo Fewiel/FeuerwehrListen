@@ -102,13 +102,13 @@ public class LeadershipService
 
     /// <summary>Punkt fuer die naechste Sitzung des Kreises einplanen (sonst Rueckstau).</summary>
     public async Task<LeadershipItem> ScheduleForNextMeetingAsync(int circle, string title, int? ownerMemberId, int? sourceTaskId, string notes = "",
-        int section = LeadershipItem.SectionAgenda, int? topicId = null, int? areaId = null)
+        int section = LeadershipItem.SectionAgenda, int? topicId = null, int? areaId = null, int? projectId = null)
     {
         var next = await NextPreparingProtocolAsync(circle);
         var item = new LeadershipItem
         {
             Circle = circle, Title = title, OwnerMemberId = ownerMemberId, SourceTaskId = sourceTaskId, Notes = notes,
-            Section = section, TopicId = topicId, AreaId = areaId,
+            Section = section, TopicId = topicId, AreaId = areaId, ProjectId = projectId,
             ProtocolId = next?.Id, CreatedAt = DateTime.Now,
             SortOrder = next == null || section != LeadershipItem.SectionAgenda ? 0 : await SortOrderBeforeMiscAsync(next.Id)
         };
@@ -121,6 +121,21 @@ public class LeadershipService
     {
         var max = (await _repo.GetItemsAsync(protocolId)).Where(i => i.SortOrder < 10000).Select(i => i.SortOrder).DefaultIfEmpty(10).Max();
         return Math.Min(max + 10, 9990);
+    }
+
+    /// <summary>Projekt an ein Protokoll anhaengen: als Tagesordnungspunkt vor "Verschiedenes".
+    /// Steht es dort schon, wird kein zweiter Punkt angelegt.</summary>
+    public async Task<LeadershipItem> AttachProjectAsync(LeadershipProtocol p, LeadershipProject project)
+    {
+        var items = await _repo.GetItemsAsync(p.Id);
+        if (items.FirstOrDefault(i => i.ProjectId == project.Id) is LeadershipItem existing) return existing;
+        var item = new LeadershipItem
+        {
+            ProtocolId = p.Id, Circle = p.Circle, Title = project.Title, OwnerMemberId = project.OwnerMemberId,
+            ProjectId = project.Id, SortOrder = await SortOrderBeforeMiscAsync(p.Id), CreatedAt = DateTime.Now
+        };
+        await _repo.InsertItemAsync(item);
+        return item;
     }
 
     /// <summary>Aufgabe erledigen -> automatisch Punkt in der naechsten Sitzung ihres Kreises.</summary>
@@ -252,8 +267,10 @@ public class LeadershipService
             if (item.SortOrder == 10 || item.SortOrder == 10000) continue;
             item.Status = LeadershipItemStatus.Vertagt;
             await _repo.UpdateItemAsync(item);
+            // Projektpunkte nur mitnehmen, solange das Projekt noch nicht abgeschlossen ist.
+            if (item.ProjectId is int pid && await _repo.GetProjectAsync(pid) is { Status: LeadershipProjectStatus.Abgeschlossen }) continue;
             await ScheduleForNextMeetingAsync(p.Circle, item.Title, item.OwnerMemberId, item.SourceTaskId,
-                string.IsNullOrWhiteSpace(item.Notes) ? "" : "Aus der letzten Sitzung: " + item.Notes);
+                string.IsNullOrWhiteSpace(item.Notes) ? "" : "Aus der letzten Sitzung: " + item.Notes, projectId: item.ProjectId);
         }
 
         var pdf = await BuildPdfAsync(p);
@@ -342,6 +359,7 @@ public class LeadershipService
         if (absent.Count > 0) Text($"Fehlend ({absent.Count}): {string.Join(", ", absent)}", F(10), after: 12);
 
         var topicNames = (await _repo.GetTopicsAsync()).ToDictionary(t => t.Id, t => t.Title);
+        var projects = (await _repo.GetProjectsAsync()).ToDictionary(x => x.Id);
         void Plain(string heading, int section)
         {
             var list = items.Where(i => i.Section == section && i.Status != LeadershipItemStatus.Abgelehnt).ToList();
@@ -371,7 +389,12 @@ public class LeadershipService
             no++;
             var owner = it.OwnerMemberId is int oid && memberNames.TryGetValue(oid, out var on) ? $" ({on})" : "";
             var status = it.Status == LeadershipItemStatus.Vertagt ? " – vertagt" : "";
-            Text($"TOP {no}: {it.Title}{owner}{status}", F(11, true), after: 2);
+            var project = it.ProjectId is int prid ? projects.GetValueOrDefault(prid) : null;
+            Text($"TOP {no}: {(project != null ? "Projekt: " : "")}{it.Title}{owner}{status}", F(11, true), after: 2);
+            if (project != null)
+                Text($"Projektstand: {LeadershipProject.StatusLabel(project.Status)}"
+                     + (project.OwnerMemberId is int pom && memberNames.TryGetValue(pom, out var pon) ? $" · verantwortlich {pon}" : "")
+                     + (project.DueDate is DateTime pdd ? $" · Frist {pdd:dd.MM.yyyy}" : ""), F(10), XBrushes.Gray, indent: 14, after: 2);
             Text(it.Notes, F(10), indent: 14);
             if (!string.IsNullOrWhiteSpace(it.Decision)) Text("Beschluss: " + it.Decision, F(10, true), indent: 14);
             foreach (var t in tasks.Where(t => t.SourceItemId == it.Id))
