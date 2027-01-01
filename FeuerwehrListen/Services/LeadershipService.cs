@@ -128,7 +128,8 @@ public class LeadershipService
     public async Task<LeadershipItem> AttachProjectAsync(LeadershipProtocol p, LeadershipProject project)
     {
         var items = await _repo.GetItemsAsync(p.Id);
-        if (items.FirstOrDefault(i => i.ProjectId == project.Id) is LeadershipItem existing) return existing;
+        if (items.FirstOrDefault(i => i.ProjectId == project.Id && i.Status != LeadershipItemStatus.Abgelehnt) is LeadershipItem existing)
+            return existing;
         var item = new LeadershipItem
         {
             ProtocolId = p.Id, Circle = p.Circle, Title = project.Title, OwnerMemberId = project.OwnerMemberId,
@@ -136,6 +137,24 @@ public class LeadershipService
         };
         await _repo.InsertItemAsync(item);
         return item;
+    }
+
+    private static string ProjectState(LeadershipProject project, IReadOnlyDictionary<int, string> memberNames) =>
+        $"Projektstand: {LeadershipProject.StatusLabel(project.Status)}"
+        + (project.OwnerMemberId is int owner && memberNames.TryGetValue(owner, out var name) ? $" · verantwortlich {name}" : "")
+        + (project.DueDate is DateTime due ? $" · Frist {due:dd.MM.yyyy}" : "");
+
+    /// <summary>Projektstand an den Punkten der Sitzung festhalten.</summary>
+    private async Task SnapshotProjectsAsync(LeadershipProtocol p)
+    {
+        var projects = (await _repo.GetProjectsAsync()).Where(x => x.Circle <= p.Circle).ToDictionary(x => x.Id);
+        var names = (await _members.GetAllAsync()).ToDictionary(m => m.Id, m => $"{m.FirstName} {m.LastName}");
+        foreach (var item in await _repo.GetItemsAsync(p.Id))
+        {
+            if (item.ProjectId is not int pid || !projects.TryGetValue(pid, out var project)) continue;
+            item.ProjectSnapshot = ProjectState(project, names);
+            await _repo.UpdateItemAsync(item);
+        }
     }
 
     /// <summary>Aufgabe erledigen -> automatisch Punkt in der naechsten Sitzung ihres Kreises.</summary>
@@ -259,6 +278,8 @@ public class LeadershipService
             await _lists.UpdateAsync(list);
         }
 
+        await SnapshotProjectsAsync(p);
+
         // Offene und vertagte Punkte (ausser den Standardpunkten) in die naechste Sitzung.
         foreach (var item in await _repo.GetItemsAsync(p.Id))
         {
@@ -267,10 +288,28 @@ public class LeadershipService
             if (item.SortOrder == 10 || item.SortOrder == 10000) continue;
             item.Status = LeadershipItemStatus.Vertagt;
             await _repo.UpdateItemAsync(item);
-            // Projektpunkte nur mitnehmen, solange das Projekt noch nicht abgeschlossen ist.
-            if (item.ProjectId is int pid && await _repo.GetProjectAsync(pid) is { Status: LeadershipProjectStatus.Abgeschlossen }) continue;
-            await ScheduleForNextMeetingAsync(p.Circle, item.Title, item.OwnerMemberId, item.SourceTaskId,
-                string.IsNullOrWhiteSpace(item.Notes) ? "" : "Aus der letzten Sitzung: " + item.Notes, projectId: item.ProjectId);
+            var carried = string.IsNullOrWhiteSpace(item.Notes) ? "" : "Aus der letzten Sitzung: " + item.Notes;
+            var circle = p.Circle;
+            if (item.ProjectId is int pid && await _repo.GetProjectAsync(pid) is LeadershipProject project)
+            {
+                // Projektpunkte nur mitnehmen, solange das Projekt noch nicht abgeschlossen ist.
+                if (project.Status == LeadershipProjectStatus.Abgeschlossen) continue;
+                // Inzwischen in den engeren Kreis gewechselt -> dort weiter.
+                circle = Math.Max(circle, project.Circle);
+                // Steht das Projekt dort schon, kommt kein zweiter Punkt dazu, nur die Notizen.
+                var target = await NextPreparingProtocolAsync(circle);
+                var planned = target != null ? await _repo.GetItemsAsync(target.Id) : await _repo.GetBacklogAsync(circle);
+                if (planned.FirstOrDefault(i => i.ProjectId == pid && i.Status != LeadershipItemStatus.Abgelehnt) is LeadershipItem twin)
+                {
+                    if (carried != "")
+                    {
+                        twin.Notes = string.IsNullOrWhiteSpace(twin.Notes) ? carried : twin.Notes + "\n" + carried;
+                        await _repo.UpdateItemAsync(twin);
+                    }
+                    continue;
+                }
+            }
+            await ScheduleForNextMeetingAsync(circle, item.Title, item.OwnerMemberId, item.SourceTaskId, carried, projectId: item.ProjectId);
         }
 
         var pdf = await BuildPdfAsync(p);
@@ -359,7 +398,7 @@ public class LeadershipService
         if (absent.Count > 0) Text($"Fehlend ({absent.Count}): {string.Join(", ", absent)}", F(10), after: 12);
 
         var topicNames = (await _repo.GetTopicsAsync()).ToDictionary(t => t.Id, t => t.Title);
-        var projects = (await _repo.GetProjectsAsync()).ToDictionary(x => x.Id);
+        var projects = (await _repo.GetProjectsAsync()).Where(x => x.Circle <= p.Circle).ToDictionary(x => x.Id);
         void Plain(string heading, int section)
         {
             var list = items.Where(i => i.Section == section && i.Status != LeadershipItemStatus.Abgelehnt).ToList();
@@ -389,15 +428,14 @@ public class LeadershipService
             no++;
             var owner = it.OwnerMemberId is int oid && memberNames.TryGetValue(oid, out var on) ? $" ({on})" : "";
             var status = it.Status == LeadershipItemStatus.Vertagt ? " – vertagt" : "";
-            var project = it.ProjectId is int prid ? projects.GetValueOrDefault(prid) : null;
-            Text($"TOP {no}: {(project != null ? "Projekt: " : "")}{it.Title}{owner}{status}", F(11, true), after: 2);
-            if (project != null)
-                Text($"Projektstand: {LeadershipProject.StatusLabel(project.Status)}"
-                     + (project.OwnerMemberId is int pom && memberNames.TryGetValue(pom, out var pon) ? $" · verantwortlich {pon}" : "")
-                     + (project.DueDate is DateTime pdd ? $" · Frist {pdd:dd.MM.yyyy}" : ""), F(10), XBrushes.Gray, indent: 14, after: 2);
+            // Abgeschlossene Protokolle zeigen den festgehaltenen Stand, offene den aktuellen.
+            var projectState = p.Status == LeadershipProtocolStatus.Abgeschlossen ? it.ProjectSnapshot
+                : it.ProjectId is int prid && projects.GetValueOrDefault(prid) is LeadershipProject project ? ProjectState(project, memberNames) : null;
+            Text($"TOP {no}: {(projectState != null ? "Projekt: " : "")}{it.Title}{owner}{status}", F(11, true), after: 2);
+            if (projectState != null) Text(projectState, F(10), XBrushes.Gray, indent: 14, after: 2);
             Text(it.Notes, F(10), indent: 14);
             if (!string.IsNullOrWhiteSpace(it.Decision)) Text("Beschluss: " + it.Decision, F(10, true), indent: 14);
-            foreach (var t in tasks.Where(t => t.SourceItemId == it.Id))
+            foreach (var t in tasks.Where(t => t.SourceItemId == it.Id && t.Circle <= p.Circle))
             {
                 var who = t.AssigneeMemberId is int aid && memberNames.TryGetValue(aid, out var an) ? an : "offen";
                 Text($"Aufgabe: {t.Title} – {who}{(t.DueDate is DateTime d ? $", fällig {d:dd.MM.yyyy}" : "")}", F(10), indent: 14);

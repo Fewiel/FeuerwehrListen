@@ -89,6 +89,8 @@ public class LeadershipItem
     [Column("Section")] public int Section { get; set; }
     /// <summary>Projekt, dessen Stand dieser Punkt bespricht (im Protokoll angehangen).</summary>
     [Column("ProjectId")] public int? ProjectId { get; set; }
+    /// <summary>Projektstand beim Abschluss der Sitzung, damit alte Protokolle sich nicht mehr aendern.</summary>
+    [Column("ProjectSnapshot")] public string? ProjectSnapshot { get; set; }
     [Column("CreatedAt")] public DateTime CreatedAt { get; set; }
 
     public const int SectionAgenda = 0, SectionInfo = 1, SectionAreas = 2;

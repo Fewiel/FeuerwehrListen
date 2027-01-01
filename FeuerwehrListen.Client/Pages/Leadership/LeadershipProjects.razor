@@ -222,23 +222,28 @@
     private async Task AddTask(ProjectDto x)
     {
         if (string.IsNullOrWhiteSpace(_taskTitle)) return;
+        var ok = false;
         try
         {
-            await Http.PostAsJsonAsync("client-api/leadership/tasks", new
+            ok = (await Http.PostAsJsonAsync("client-api/leadership/tasks", new
             {
                 Title = _taskTitle, Circle = x.Circle, AssigneeMemberId = _taskAssignee == 0 ? (int?)null : _taskAssignee, DueDate = _taskDue, ProjectId = x.Id
-            });
+            })).IsSuccessStatusCode;
         }
         catch { }
-        _taskTitle = ""; _taskAssignee = 0; _taskDue = null;
+        // Bei Fehler bleibt die Eingabe stehen.
+        if (ok) { _taskTitle = ""; _taskAssignee = 0; _taskDue = null; }
+        _info = ok ? null : "Aufgabe konnte nicht angelegt werden.";
         await Load();
     }
 
     private async Task Delete(ProjectDto x)
     {
         if (!await JS.InvokeAsync<bool>("confirm", $"Projekt „{x.Title}“ löschen? Punkte in den Protokollen und Aufgaben bleiben erhalten, verlieren aber die Zuordnung.")) return;
-        try { await Http.DeleteAsync($"client-api/leadership/projects/{x.Id}"); } catch { }
-        if (_open == x.Id) _open = null;
+        var ok = false;
+        try { ok = (await Http.DeleteAsync($"client-api/leadership/projects/{x.Id}")).IsSuccessStatusCode; } catch { }
+        _info = ok ? null : $"„{x.Title}“ konnte nicht gelöscht werden.";
+        if (ok && _open == x.Id) _open = null;
         await Load();
     }
 

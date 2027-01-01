@@ -109,3 +109,7 @@ Beim Erhöhen von MAJOR/MINOR wird der rechte Teil auf 0 gesetzt.
   im Protokoll anhängbar, mit Verlauf über die Sitzungen und zugeordneten Aufgaben (Migration 47).
   Die Führungshilfen (3.16.0 bis 3.32.4) sind wieder entfernt; der Einsatzführungsdienst bleibt, sein
   Kasten auf „Mein Bereich“ und „Offene Listen“ ebenso
+* **3.33.1** – Führungskreis: Projekt- und Themenseite zeigen Punkte und Aufgaben nur noch dem Kreis, dem sie
+  gehören; ein Projekt steht auch nach dem Vertagen höchstens einmal im Protokoll; abgeschlossene Protokolle
+  behalten den Projektstand vom Abschluss (Migration 48); abgelehnte und abgeschlossene Projekte sowie
+  Aufgaben mit unsichtbarem Projekt verhalten sich richtig

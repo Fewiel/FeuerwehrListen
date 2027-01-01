@@ -75,17 +75,24 @@ public class LeadershipRepository
     public Task<LeadershipProject?> GetProjectAsync(int id) => _db.LeadershipProjects.FirstOrDefaultAsync(x => x.Id == id);
     public async Task<int> InsertProjectAsync(LeadershipProject p) => p.Id = await _db.InsertWithInt32IdentityAsync(p);
     public Task UpdateProjectAsync(LeadershipProject p) => _db.UpdateAsync(p);
-    public Task<List<LeadershipItem>> GetItemsForProjectAsync(int projectId) =>
-        _db.LeadershipItems.Where(x => x.ProjectId == projectId).OrderByDescending(x => x.CreatedAt).ToListAsync();
-    public Task<List<LeadershipTask>> GetTasksForProjectAsync(int projectId) =>
-        _db.LeadershipTasks.Where(x => x.ProjectId == projectId).OrderBy(x => x.DueDate == null ? 1 : 0).ThenBy(x => x.DueDate).ThenBy(x => x.Id).ToListAsync();
+    public Task<List<LeadershipItem>> GetProjectItemsAsync() =>
+        _db.LeadershipItems.Where(x => x.ProjectId != null).OrderByDescending(x => x.CreatedAt).ToListAsync();
+    public Task<List<LeadershipTask>> GetProjectTasksAsync() =>
+        _db.LeadershipTasks.Where(x => x.ProjectId != null).OrderBy(x => x.DueDate == null ? 1 : 0).ThenBy(x => x.DueDate).ThenBy(x => x.Id).ToListAsync();
+
+    /// <summary>Vorgemerkte Punkte ziehen mit, wenn ein Projekt in den engeren Kreis wechselt.</summary>
+    public Task RaiseBacklogCircleAsync(int projectId, int circle) =>
+        _db.LeadershipItems.Where(x => x.ProjectId == projectId && x.ProtocolId == null && x.Circle < circle)
+            .Set(x => x.Circle, circle).UpdateAsync();
 
     /// <summary>Projekt loeschen; Punkte und Aufgaben bleiben, verlieren nur die Zuordnung.</summary>
     public async Task DeleteProjectAsync(int id)
     {
+        await using var transaction = await _db.BeginTransactionAsync();
         await _db.LeadershipItems.Where(x => x.ProjectId == id).Set(x => x.ProjectId, (int?)null).UpdateAsync();
         await _db.LeadershipTasks.Where(x => x.ProjectId == id).Set(x => x.ProjectId, (int?)null).UpdateAsync();
         await _db.LeadershipProjects.Where(x => x.Id == id).DeleteAsync();
+        await transaction.CommitAsync();
     }
 
     // --- Aufgaben ---

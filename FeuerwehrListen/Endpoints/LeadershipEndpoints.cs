@@ -57,9 +57,10 @@ public static class LeadershipEndpoints
                     status = t.Status.ToString(),
                     notes = t.Notes,
                     completedAt = t.CompletedAt,
-                    projectId = t.ProjectId,
+                    projectId = t.ProjectId is int pr && projectTitles.ContainsKey(pr) ? pr : (int?)null,
                     project = t.ProjectId is int prj ? projectTitles.GetValueOrDefault(prj) : null,
                     origin = src == null ? "manuell angelegt"
+                        : !viewer.CanSeeCircle(src.Circle) ? "aus einer Sitzung"
                         : $"{src.Title}{(src.ProtocolId is int pid && protocolDates.TryGetValue(pid, out var pd) ? $" · Sitzung {pd:dd.MM.}" : "")}",
                     followUp = fu == null ? null
                         : fu.ProtocolId is int fpid && protocolDates.TryGetValue(fpid, out var fd) ? $"Sitzung {fd:dd.MM.}" : "nächste Sitzung"
@@ -73,9 +74,11 @@ public static class LeadershipEndpoints
             if (string.IsNullOrWhiteSpace(r.Title)) return Results.BadRequest();
             // Aufgabe aus einem Projektpunkt gehoert automatisch zum Projekt.
             var sourceItem = r.SourceItemId is int srcId ? await repo.GetItemAsync(srcId) : null;
-            var projectId = r.ProjectId is int rp && rp > 0 ? rp : sourceItem?.ProjectId;
-            var project = projectId is int prjId ? await repo.GetProjectAsync(prjId) : null;
-            if (projectId != null && (project == null || !viewer.CanSeeCircle(project.Circle))) return Results.BadRequest();
+            var requested = r.ProjectId is int rp && rp > 0 ? rp : (int?)null;
+            var project = (requested ?? sourceItem?.ProjectId) is int prjId ? await repo.GetProjectAsync(prjId) : null;
+            // Ausdruecklich gewaehlt: muss sichtbar sein. Nur geerbt: sonst ohne Zuordnung anlegen.
+            if (project != null && !viewer.CanSeeCircle(project.Circle)) project = null;
+            if (requested != null && project == null) return Results.BadRequest();
             var circle = await ResolveCircleAsync(repo, r.Circle ?? project?.Circle, r.SourceItemId);
             if (!viewer.CanSeeCircle(circle)) return Results.Forbid();
             var t = new LeadershipTask
@@ -109,13 +112,16 @@ public static class LeadershipEndpoints
             t.DueDate = r.DueDate?.Date;
             if (r.Circle is int c && LeadershipCircles.IsValid(c) && viewer.CanSeeCircle(c)) t.Circle = c;
             // Projekt: ohne Angabe unveraendert, 0 = Zuordnung loesen.
-            if (r.ProjectId is int prj && prj > 0)
+            if (r.ProjectId is int prj && prj > 0 && prj != t.ProjectId)
             {
                 var project = await repo.GetProjectAsync(prj);
                 if (project == null || !viewer.CanSeeCircle(project.Circle)) return Results.BadRequest();
                 t.ProjectId = prj;
             }
-            else if (r.ProjectId == 0) t.ProjectId = null;
+            // Eine fuer den Bearbeiter unsichtbare Zuordnung bleibt stehen.
+            else if (r.ProjectId == 0 && t.ProjectId is int current
+                     && (await repo.GetProjectAsync(current) is not LeadershipProject old || viewer.CanSeeCircle(old.Circle)))
+                t.ProjectId = null;
             await repo.UpdateTaskAsync(t);
             return Results.Ok();
         });
@@ -217,8 +223,10 @@ public static class LeadershipEndpoints
             // Themen/Bereiche, die in dieser Sitzung nutzbar sind: Kreis <= Sitzungskreis (klein sieht auch gross).
             var allTopics = await repo.GetTopicsAsync();
             var topicTitle = allTopics.ToDictionary(t => t.Id, t => t.Title);
-            var allProjects = (await repo.GetProjectsAsync()).ToDictionary(x => x.Id);
-            var attachedProjects = items.Where(i => i.ProjectId != null).Select(i => i.ProjectId!.Value).ToHashSet();
+            var allProjects = (await repo.GetProjectsAsync()).Where(x => viewer.CanSeeCircle(x.Circle)).ToDictionary(x => x.Id);
+            var attachedProjects = items.Where(i => i.ProjectId != null && i.Status != LeadershipItemStatus.Abgelehnt)
+                .Select(i => i.ProjectId!.Value).ToHashSet();
+            var closed = p.Status == LeadershipProtocolStatus.Abgeschlossen;
             return Results.Json(new
             {
                 id = p.Id,
@@ -244,11 +252,11 @@ public static class LeadershipEndpoints
                     topicId = i.TopicId, topic = i.TopicId is int ti ? topicTitle.GetValueOrDefault(ti) : null,
                     areaId = i.AreaId, area = i.AreaId is int ai ? topicTitle.GetValueOrDefault(ai) : null,
                     fromTask = i.SourceTaskId != null,
-                    projectId = i.ProjectId,
+                    projectId = i.ProjectId is int pr0 && allProjects.ContainsKey(pr0) ? pr0 : (int?)null,
                     project = i.ProjectId is int pri && allProjects.TryGetValue(pri, out var pr) ? pr.Title : null,
-                    projectStatus = i.ProjectId is int prs && allProjects.TryGetValue(prs, out var ps) ? ps.Status.ToString() : null,
+                    projectStatus = !closed && i.ProjectId is int prs && allProjects.TryGetValue(prs, out var ps) ? ps.Status.ToString() : null,
                     fixedItem = i.SortOrder == 10 || i.SortOrder == 10000,
-                    tasks = tasks.Where(t => t.SourceItemId == i.Id).Select(t => new
+                    tasks = tasks.Where(t => t.SourceItemId == i.Id && viewer.CanSeeCircle(t.Circle)).Select(t => new
                     {
                         id = t.Id, title = t.Title, assignee = Name(t.AssigneeMemberId), due = t.DueDate,
                         done = t.Status == LeadershipTaskStatus.Erledigt
@@ -357,10 +365,15 @@ public static class LeadershipEndpoints
             string? Name(int? mid) => mid is int m && names.TryGetValue(m, out var n) ? n : null;
             var protocolDates = await ProtocolDatesAsync(repo, calendar);
             var result = new List<object>();
+            // Punkte und Aufgaben zaehlen mit ihrem eigenen Kreis: ein Projekt des grossen Kreises
+            // kann auch im kleinen besprochen werden, dessen Inhalte bleiben dort.
+            var allEntries = (await repo.GetProjectItemsAsync())
+                .Where(e => e.Status != LeadershipItemStatus.Abgelehnt && viewer.CanSeeCircle(e.Circle)).ToLookup(e => e.ProjectId!.Value);
+            var allTasks = (await repo.GetProjectTasksAsync()).Where(t => viewer.CanSeeCircle(t.Circle)).ToLookup(t => t.ProjectId!.Value);
             foreach (var x in (await repo.GetProjectsAsync()).Where(x => viewer.CanSeeCircle(x.Circle)))
             {
-                var entries = (await repo.GetItemsForProjectAsync(x.Id)).Where(e => e.Status != LeadershipItemStatus.Abgelehnt).ToList();
-                var tasks = await repo.GetTasksForProjectAsync(x.Id);
+                var entries = allEntries[x.Id];
+                var tasks = allTasks[x.Id];
                 result.Add(new
                 {
                     id = x.Id, title = x.Title, description = x.Description, circle = x.Circle, circleLabel = LeadershipCircles.Label(x.Circle),
@@ -408,6 +421,7 @@ public static class LeadershipEndpoints
             if (r.Circle is int c && LeadershipCircles.IsValid(c) && viewer.CanSeeCircle(c)) x.Circle = c;
             ApplyProjectStatus(x, r.Status);
             await repo.UpdateProjectAsync(x);
+            await repo.RaiseBacklogCircleAsync(x.Id, x.Circle);
             return Results.Ok();
         });
 
@@ -424,6 +438,7 @@ public static class LeadershipEndpoints
         {
             var x = await repo.GetProjectAsync(id);
             if (x == null || !ua.Get(http)!.CanSeeCircle(x.Circle)) return Results.NotFound();
+            if (x.Status == LeadershipProjectStatus.Abgeschlossen) return Results.BadRequest();
             if (await svc.NextPreparingProtocolAsync(x.Circle) is LeadershipProtocol next)
             {
                 await svc.AttachProjectAsync(next, x);
@@ -446,7 +461,7 @@ public static class LeadershipEndpoints
                 result.Add(new
                 {
                     id = t.Id, title = t.Title, kind = t.Kind, circle = t.Circle, circleLabel = LeadershipCircles.Label(t.Circle), isArchived = t.IsArchived,
-                    entries = entries.Where(e => e.Status != LeadershipItemStatus.Abgelehnt).Select(e => new
+                    entries = entries.Where(e => e.Status != LeadershipItemStatus.Abgelehnt && viewer.CanSeeCircle(e.Circle)).Select(e => new
                     {
                         id = e.Id, title = e.Title, notes = e.Notes, createdAt = e.CreatedAt,
                         topic = e.TopicId is int ti && ti != t.Id ? (int?)ti : null,
@@ -567,6 +582,7 @@ public static class LeadershipEndpoints
             var p = await EditableProtocolAsync(id, http, ua, repo);
             var project = await repo.GetProjectAsync(projectId);
             if (p == null || project == null || !ua.Get(http)!.CanSeeCircle(project.Circle) || project.Circle > p.Circle) return Results.NotFound();
+            if (project.Status == LeadershipProjectStatus.Abgeschlossen) return Results.BadRequest();
             var item = await svc.AttachProjectAsync(p, project);
             return Results.Json(new { id = item.Id });
         });
