@@ -1,10 +1,10 @@
 @using FeuerwehrListen.Client.Models
 @implements IAsyncDisposable
-@inject CommandAidService Service
+@inject DutyRosterClient Service
 @inject AppContextService AppCtx
 @inject IJSRuntime JS
 
-@* Aktueller und naechster Einsatzfuehrungsdienst. Fragt bei jedem Oeffnen bei OneDrive nach, auch wenn
+@* Aktueller (und optional naechster) Einsatzfuehrungsdienst. Fragt beim Oeffnen nach, auch wenn
    die App nur aus dem Hintergrund zurueckkommt. Ohne Freigabe fuer den Dienstplan bleibt der Kasten weg.
    Auf den Startseiten (OnlyCurrent) steht nur der aktuelle Dienst, aus dem Zwischenstand des Servers. *@
 @if (_allowed)

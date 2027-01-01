@@ -36,6 +36,13 @@ public enum LeadershipItemStatus
     Abgelehnt = 4
 }
 
+public enum LeadershipProjectStatus
+{
+    Geplant = 1,
+    Laeuft = 2,
+    Abgeschlossen = 3
+}
+
 public enum LeadershipTaskStatus
 {
     Offen = 1,
@@ -80,6 +87,8 @@ public class LeadershipItem
     [Column("AreaId")] public int? AreaId { get; set; }
     /// <summary>0 = Tagesordnung, 1 = Informationen (vorab, ohne Beschluss), 2 = Aus den Bereichen (danach).</summary>
     [Column("Section")] public int Section { get; set; }
+    /// <summary>Projekt, dessen Stand dieser Punkt bespricht (im Protokoll angehangen).</summary>
+    [Column("ProjectId")] public int? ProjectId { get; set; }
     [Column("CreatedAt")] public DateTime CreatedAt { get; set; }
 
     public const int SectionAgenda = 0, SectionInfo = 1, SectionAreas = 2;
@@ -100,9 +109,35 @@ public class LeadershipTask
     [Column("SourceItemId")] public int? SourceItemId { get; set; }
     /// <summary>Notizen der/des Verantwortlichen (auch Nicht-Fuehrungskreis im Mitgliedsbereich).</summary>
     [Column("Notes")] public string Notes { get; set; } = string.Empty;
+    /// <summary>Projekt, zu dem die Aufgabe gehoert.</summary>
+    [Column("ProjectId")] public int? ProjectId { get; set; }
     [Column("CreatedBy")] public string CreatedBy { get; set; } = string.Empty;
     [Column("CreatedAt")] public DateTime CreatedAt { get; set; }
     [Column("CompletedAt")] public DateTime? CompletedAt { get; set; }
+}
+
+/// <summary>Projekt eines Kreises ueber mehrere Sitzungen (z. B. "Umbau Geraetehaus"). Sein Stand
+/// wird als Punkt an Protokolle angehangen, Aufgaben koennen ihm zugeordnet werden.</summary>
+[Table("LeadershipProject")]
+public class LeadershipProject
+{
+    [PrimaryKey, Identity, Column("Id")] public int Id { get; set; }
+    [Column("Circle")] public int Circle { get; set; }
+    [Column("Title")] public string Title { get; set; } = string.Empty;
+    [Column("Description")] public string Description { get; set; } = string.Empty;
+    [Column("Status")] public LeadershipProjectStatus Status { get; set; } = LeadershipProjectStatus.Geplant;
+    [Column("OwnerMemberId")] public int? OwnerMemberId { get; set; }
+    [Column("DueDate")] public DateTime? DueDate { get; set; }
+    [Column("CreatedBy")] public string CreatedBy { get; set; } = string.Empty;
+    [Column("CreatedAt")] public DateTime CreatedAt { get; set; }
+    [Column("CompletedAt")] public DateTime? CompletedAt { get; set; }
+
+    public static string StatusLabel(LeadershipProjectStatus s) => s switch
+    {
+        LeadershipProjectStatus.Laeuft => "läuft",
+        LeadershipProjectStatus.Abgeschlossen => "abgeschlossen",
+        _ => "geplant"
+    };
 }
 
 /// <summary>Themenbereich (Kind 1) oder Bereich (Kind 2) eines Kreises - besteht ueber Sitzungen hinweg.

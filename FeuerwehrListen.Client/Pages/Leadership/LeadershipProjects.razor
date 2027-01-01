@@ -1,0 +1,254 @@
+@page "/fuehrungskreis/projekte"
+@layout MainLayout
+@using System.Net.Http.Json
+@inject HttpClient Http
+@inject IJSRuntime JS
+
+<PageTitle>Führungskreis – Projekte</PageTitle>
+
+@* Projekte laufen ueber mehrere Sitzungen (z. B. "Umbau Gerätehaus"). Ihr Stand wird als Punkt an ein
+   Protokoll angehangen; der Verlauf hier sammelt die Notizen und Beschluesse aller Sitzungen. *@
+<AuthGuard>
+    <div class="container-fluid mt-3" style="max-width:1100px;">
+        <div class="d-flex flex-wrap align-items-end mb-3" style="gap:10px;">
+            <div class="flex-grow-1">
+                <h1 class="h3 mb-1">Projekte</h1>
+                <p class="text-muted small mb-0">Den Stand eines Projekts als Punkt an ein Protokoll anhängen. Aufgaben lassen sich einem Projekt zuordnen.</p>
+            </div>
+            <a href="/fuehrungskreis/suche" class="btn btn-outline-secondary"><i class="bi bi-search me-1"></i>Suche</a>
+            <a href="/fuehrungskreis" class="btn btn-outline-secondary">Protokolle</a>
+            <button class="btn btn-primary" @onclick="ShowAdd"><i class="bi bi-plus-lg me-1"></i>Neues Projekt</button>
+        </div>
+
+        <div class="d-flex flex-wrap mb-3" style="gap:8px;">
+            <button class="btn @(_filter == "active" ? "btn-dark" : "btn-outline-secondary") rounded-pill" @onclick='() => _filter = "active"'>Aktiv</button>
+            <button class="btn @(_filter == "Geplant" ? "btn-dark" : "btn-outline-secondary") rounded-pill" @onclick='() => _filter = "Geplant"'>Geplant</button>
+            <button class="btn @(_filter == "Laeuft" ? "btn-dark" : "btn-outline-secondary") rounded-pill" @onclick='() => _filter = "Laeuft"'>Läuft</button>
+            <button class="btn @(_filter == "Abgeschlossen" ? "btn-dark" : "btn-outline-secondary") rounded-pill" @onclick='() => _filter = "Abgeschlossen"'>Abgeschlossen</button>
+            <span class="border-start mx-1"></span>
+            <button class="btn @(_circleFilter == 2 ? "btn-dark" : "btn-outline-secondary") rounded-pill" @onclick="() => ToggleCircle(2)">Kleiner FK</button>
+            <button class="btn @(_circleFilter == 1 ? "btn-dark" : "btn-outline-secondary") rounded-pill" @onclick="() => ToggleCircle(1)">Großer FK</button>
+        </div>
+
+        @if (_form)
+        {
+            <div class="card mb-3"><div class="card-body">
+                <h2 class="h5 card-title">@(_editId is null ? "Neues Projekt" : "Projekt bearbeiten")</h2>
+                <div class="row g-2">
+                    <div class="col-md-6"><label class="form-label" for="pj-title">Projekt</label><input id="pj-title" class="form-control" placeholder="z. B. Umbau Gerätehaus" @bind="_title" /></div>
+                    <div class="col-md-3">
+                        <label class="form-label" for="pj-circle">Kreis</label>
+                        <select id="pj-circle" class="form-select" @bind="_circle">
+                            <option value="1">Großer Führungskreis</option>
+                            <option value="2">Kleiner Führungskreis</option>
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label" for="pj-status">Status</label>
+                        <select id="pj-status" class="form-select" @bind="_status">
+                            <option value="Geplant">Geplant</option>
+                            <option value="Laeuft">Läuft</option>
+                            <option value="Abgeschlossen">Abgeschlossen</option>
+                        </select>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label" for="pj-owner">Verantwortlich</label>
+                        <select id="pj-owner" class="form-select" @bind="_owner">
+                            <option value="0">– offen –</option>
+                            @foreach (var m in _members) { <option value="@m.Id">@m.Name@(m.Circle == 0 ? " (nicht im FK)" : "")</option> }
+                        </select>
+                    </div>
+                    <div class="col-md-3"><label class="form-label" for="pj-due">Frist</label><input id="pj-due" type="date" class="form-control" @bind="_due" /></div>
+                    <div class="col-12"><label class="form-label" for="pj-desc">Beschreibung</label><textarea id="pj-desc" class="form-control" rows="2" @bind="_description"></textarea></div>
+                </div>
+                @if (_error is not null) { <div class="alert alert-danger py-2 mt-2 mb-0">@_error</div> }
+                <div class="mt-3">
+                    <button class="btn btn-primary me-2" @onclick="Save">Speichern</button>
+                    <button class="btn btn-secondary" @onclick="() => _form = false">Abbrechen</button>
+                </div>
+            </div></div>
+        }
+        @if (_info is not null) { <div class="alert alert-info py-2">@_info</div> }
+
+        @if (_projects is null) { <p><em>Lade…</em></p> }
+        else if (Visible.Count == 0) { <p class="text-muted">Keine Projekte.</p> }
+        else
+        {
+            @foreach (var x in Visible)
+            {
+                <div class="card mb-2">
+                    <button class="card-header btn text-start d-flex flex-wrap align-items-center" style="gap:8px;" aria-expanded="@(_open == x.Id)" @onclick="() => _open = _open == x.Id ? null : x.Id">
+                        <strong class="flex-grow-1">@x.Title</strong>
+                        <span class="badge @StatusClass(x.Status)">@StatusLabel(x.Status)</span>
+                        <span class="badge" style="background:#F1EAFA;color:#6B3FA0;">@(x.Circle == 2 ? "Klein" : "Groß")</span>
+                        @if (x.Owner is not null) { <span class="small text-muted">@x.Owner</span> }
+                        @if (x.Due is DateTime d) { <span class="small @(x.Overdue ? "fw-bold" : "text-muted")" style="@(x.Overdue ? "color:#B8001F;" : "")">Frist @d.ToString("dd.MM.yyyy")</span> }
+                        <i class="bi @(_open == x.Id ? "bi-chevron-up" : "bi-chevron-down")"></i>
+                    </button>
+                    @if (_open == x.Id)
+                    {
+                        <div class="card-body">
+                            @if (!string.IsNullOrWhiteSpace(x.Description)) { <p style="white-space:pre-line;">@x.Description</p> }
+                            <div class="small text-muted mb-3">angelegt @x.CreatedAt.ToString("dd.MM.yyyy")@(string.IsNullOrWhiteSpace(x.CreatedBy) ? "" : " von " + x.CreatedBy)@(x.CompletedAt is DateTime c ? $" · abgeschlossen {c:dd.MM.yyyy}" : "")</div>
+                            <div class="d-flex flex-wrap mb-3" style="gap:6px;">
+                                @if (x.Status != "Abgeschlossen") { <button class="btn btn-outline-primary" @onclick="() => ToAgenda(x)"><i class="bi bi-journal-plus me-1"></i>An nächste Sitzung anhängen</button> }
+                                <button class="btn btn-outline-secondary" @onclick="() => Edit(x)"><i class="bi bi-pencil me-1"></i>Bearbeiten</button>
+                                <button class="btn btn-outline-danger" @onclick="() => Delete(x)"><i class="bi bi-trash me-1"></i>Löschen</button>
+                            </div>
+
+                            <h3 class="h6 text-muted text-uppercase small">Aufgaben</h3>
+                            @if (x.Tasks.Count == 0) { <div class="small text-muted mb-2">Noch keine Aufgaben.</div> }
+                            @foreach (var t in x.Tasks)
+                            {
+                                <div class="d-flex align-items-center rounded px-2 py-2 mb-1" style="background:#F8F7F5;gap:10px;">
+                                    <i class="bi @(t.Done ? "bi-check-square text-success" : "bi-square")" aria-hidden="true"></i>
+                                    <span class="flex-grow-1 fw-semibold small" style="@(t.Done ? "text-decoration:line-through;color:#5C5853;" : "")">@t.Title</span>
+                                    <span class="small @(t.Overdue ? "fw-bold" : "text-muted")" style="@(t.Overdue ? "color:#B8001F;" : "")">@(t.Assignee ?? "offen")@(t.Due is DateTime td ? $" · {td:dd.MM.}" : "")</span>
+                                </div>
+                            }
+                            <div class="d-flex flex-wrap mt-2 mb-3" style="gap:6px;">
+                                <input class="form-control" style="flex:3 1 220px;" placeholder="Neue Aufgabe im Projekt…" aria-label="Neue Aufgabe im Projekt" @bind="_taskTitle" @bind:event="oninput" />
+                                <select class="form-select" style="flex:2 1 150px;" aria-label="Verantwortlich" @bind="_taskAssignee">
+                                    <option value="0">Verantwortlich…</option>
+                                    @foreach (var m in _members) { <option value="@m.Id">@m.Name</option> }
+                                </select>
+                                <input type="date" class="form-control" style="flex:1 1 140px;" aria-label="Fällig am" @bind="_taskDue" />
+                                <button class="btn btn-danger" @onclick="() => AddTask(x)" disabled="@string.IsNullOrWhiteSpace(_taskTitle)">Anlegen</button>
+                            </div>
+
+                            <h3 class="h6 text-muted text-uppercase small">Verlauf aus den Sitzungen</h3>
+                            @if (x.Entries.Count == 0) { <div class="small text-muted">Noch an keinem Protokoll angehangen.</div> }
+                            @foreach (var e in x.Entries)
+                            {
+                                <div class="border-top py-2">
+                                    <div class="small fw-semibold">
+                                        @if (e.ProtocolId is int pid && e.Meeting is DateTime m) { <a href="/fuehrungskreis/protokoll/@pid">Sitzung @m.ToString("dd.MM.yyyy")</a> }
+                                        else { <span>wartet auf nächste Sitzung</span> }
+                                        @if (e.Status == "Vertagt") { <span class="badge bg-warning text-dark ms-1">vertagt</span> }
+                                    </div>
+                                    @if (!string.IsNullOrWhiteSpace(e.Notes)) { <div class="small" style="white-space:pre-line;">@e.Notes</div> }
+                                    @if (!string.IsNullOrWhiteSpace(e.Decision)) { <div class="small fw-semibold">Beschluss: @e.Decision</div> }
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+            }
+        }
+    </div>
+</AuthGuard>
+
+@code {
+    private List<ProjectDto>? _projects;
+    private List<MemberDto> _members = new();
+    private string _filter = "active";
+    private int _circleFilter;
+    private int? _open;
+    private string? _error, _info;
+
+    private bool _form;
+    private int? _editId;
+    private string _title = "", _description = "", _status = "Geplant";
+    private int _circle = 1, _owner;
+    private DateTime? _due;
+
+    private string _taskTitle = "";
+    private int _taskAssignee;
+    private DateTime? _taskDue;
+
+    // Aus der Suche: ?open=ID klappt das Projekt auf.
+    [SupplyParameterFromQuery(Name = "open")] public int? OpenId { get; set; }
+
+    private List<ProjectDto> Visible => (_projects ?? new())
+        .Where(x => _filter == "active" ? x.Status != "Abgeschlossen" : x.Status == _filter)
+        .Where(x => _circleFilter == 0 || x.Circle == _circleFilter)
+        .OrderBy(x => x.Status == "Laeuft" ? 0 : x.Status == "Geplant" ? 1 : 2).ThenBy(x => x.Due ?? DateTime.MaxValue).ThenBy(x => x.Title)
+        .ToList();
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { _members = await Http.GetFromJsonAsync<List<MemberDto>>("client-api/leadership/members?all=true") ?? new(); } catch { }
+        await Load();
+        if (OpenId is int oid && _projects?.FirstOrDefault(x => x.Id == oid) is ProjectDto hit)
+        {
+            _open = hit.Id;
+            if (hit.Status == "Abgeschlossen") _filter = "Abgeschlossen";
+        }
+    }
+
+    private async Task Load()
+    {
+        try { _projects = await Http.GetFromJsonAsync<List<ProjectDto>>("client-api/leadership/projects") ?? new(); }
+        catch { _projects = new(); _error = "Projekte konnten nicht geladen werden."; }
+    }
+
+    private void ToggleCircle(int c) => _circleFilter = _circleFilter == c ? 0 : c;
+
+    private void ShowAdd()
+    {
+        _editId = null; _title = ""; _description = ""; _status = "Geplant"; _circle = 1; _owner = 0; _due = null; _error = null; _form = true;
+    }
+
+    private void Edit(ProjectDto x)
+    {
+        _editId = x.Id; _title = x.Title; _description = x.Description; _status = x.Status; _circle = x.Circle; _owner = x.OwnerId ?? 0; _due = x.Due; _error = null; _form = true;
+    }
+
+    private async Task Save()
+    {
+        if (string.IsNullOrWhiteSpace(_title)) { _error = "Bitte einen Projektnamen eintragen."; return; }
+        var body = new { Title = _title, Description = _description, Circle = _circle, OwnerMemberId = _owner == 0 ? (int?)null : _owner, DueDate = _due, Status = _status };
+        try
+        {
+            var resp = _editId is int id ? await Http.PutAsJsonAsync($"client-api/leadership/projects/{id}", body) : await Http.PostAsJsonAsync("client-api/leadership/projects", body);
+            if (!resp.IsSuccessStatusCode) { _error = "Speichern fehlgeschlagen."; return; }
+            _form = false;
+            await Load();
+        }
+        catch { _error = "Speichern fehlgeschlagen."; }
+    }
+
+    private async Task ToAgenda(ProjectDto x)
+    {
+        try
+        {
+            var r = await (await Http.PostAsync($"client-api/leadership/projects/{x.Id}/to-agenda", null)).Content.ReadFromJsonAsync<AgendaResult>();
+            _info = r?.Scheduled == true ? $"„{x.Title}“ an die nächste Sitzung angehangen." : $"„{x.Title}“ vorgemerkt. Es erscheint, sobald eine Sitzung angelegt ist.";
+        }
+        catch { _info = "Anhängen fehlgeschlagen."; }
+        await Load();
+    }
+
+    private async Task AddTask(ProjectDto x)
+    {
+        if (string.IsNullOrWhiteSpace(_taskTitle)) return;
+        try
+        {
+            await Http.PostAsJsonAsync("client-api/leadership/tasks", new
+            {
+                Title = _taskTitle, Circle = x.Circle, AssigneeMemberId = _taskAssignee == 0 ? (int?)null : _taskAssignee, DueDate = _taskDue, ProjectId = x.Id
+            });
+        }
+        catch { }
+        _taskTitle = ""; _taskAssignee = 0; _taskDue = null;
+        await Load();
+    }
+
+    private async Task Delete(ProjectDto x)
+    {
+        if (!await JS.InvokeAsync<bool>("confirm", $"Projekt „{x.Title}“ löschen? Punkte in den Protokollen und Aufgaben bleiben erhalten, verlieren aber die Zuordnung.")) return;
+        try { await Http.DeleteAsync($"client-api/leadership/projects/{x.Id}"); } catch { }
+        if (_open == x.Id) _open = null;
+        await Load();
+    }
+
+    internal static string StatusLabel(string s) => s switch { "Laeuft" => "läuft", "Abgeschlossen" => "abgeschlossen", _ => "geplant" };
+    internal static string StatusClass(string s) => s switch { "Laeuft" => "bg-success", "Abgeschlossen" => "bg-secondary", _ => "bg-warning text-dark" };
+
+    private record MemberDto(int Id, string Name, int Circle);
+    private record EntryDto(int Id, string Notes, string Decision, string Status, int? ProtocolId, DateTime? Meeting);
+    private record TaskMini(int Id, string Title, string? Assignee, DateTime? Due, bool Done, bool Overdue);
+    private record ProjectDto(int Id, string Title, string Description, int Circle, string CircleLabel, string Status, int? OwnerId, string? Owner,
+        DateTime? Due, bool Overdue, DateTime? CompletedAt, string CreatedBy, DateTime CreatedAt, List<EntryDto> Entries, List<TaskMini> Tasks);
+    private record AgendaResult(bool Ok, bool Scheduled);
+}

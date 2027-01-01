@@ -84,6 +84,7 @@
                                                 <div class="fw-semibold" style="@(it.Status == "Abgelehnt" ? "text-decoration:line-through;color:#8A857F;" : "")">@it.Title</div>
                                                 @if (it.Status == "Abgelehnt") { <span class="badge bg-secondary">abgelehnt</span> }
                                                 @if (it.FromTask) { <span class="badge" style="background:#E5EEF9;color:#1D4E89;">aus Aufgabe</span> }
+                                                @ProjectBadge(it)
                                                 @if (!string.IsNullOrWhiteSpace(it.Notes)) { <div class="small text-muted">@it.Notes</div> }
                                             }
                                         </div>
@@ -114,6 +115,21 @@
                         @SectionCard("Aus den Bereichen", "Nach der Tagesordnung: jedes Mitglied des Kreises kann Punkte mit Notizen einbringen.", 2)
                     </div>
                     <div class="col-lg-4">
+                        <div class="card mb-3"><div class="card-body">
+                            <div class="d-flex align-items-center"><h2 class="h6 mb-1 flex-grow-1">Projekt anhängen</h2><a href="/fuehrungskreis/projekte" class="small">Projekte verwalten</a></div>
+                            <p class="small text-muted">Den Stand eines Projekts als Punkt auf die Tagesordnung setzen.</p>
+                            @if ((_p.Projects ?? new()).Count == 0) { <p class="small text-muted mb-0">Keine weiteren aktiven Projekte.</p> }
+                            @foreach (var pj in _p.Projects ?? new())
+                            {
+                                <div class="d-flex align-items-center border-top py-2" style="gap:8px;">
+                                    <div class="flex-grow-1">
+                                        <div class="fw-semibold small">@pj.Title</div>
+                                        <div class="small @(pj.Overdue ? "text-danger fw-semibold" : "text-muted")">@LeadershipProjects.StatusLabel(pj.Status)@(pj.Owner is null ? "" : " · " + pj.Owner)@(pj.Due is DateTime pd ? $" · Frist {pd:dd.MM.}" : "")</div>
+                                    </div>
+                                    <button class="btn btn-outline-danger" style="width:40px;height:40px;" aria-label="Projekt @pj.Title anhängen" @onclick="() => FromProject(pj.Id)">+</button>
+                                </div>
+                            }
+                        </div></div>
                         <div class="card"><div class="card-body">
                             <h2 class="h6">Aus Aufgaben übernehmen</h2>
                             <p class="small text-muted">Offene Aufgaben als Punkt auf die Tagesordnung setzen.</p>
@@ -175,10 +191,11 @@
                                     <span style="font-weight:800;font-size:1.3rem;color:#C8102E;">@Label(cur)</span>
                                     <h2 class="h4 mb-0 flex-grow-1">@cur.Title</h2>
                                     @if (cur.FromTask) { <span class="badge" style="background:#E5EEF9;color:#1D4E89;">aus Aufgabe</span> }
+                                    @ProjectBadge(cur)
                                     @if (cur.Owner is not null) { <span class="small text-muted">@cur.Owner</span> }
                                 </div>
 
-                                <label class="form-label fw-semibold small" for="notes">Notizen</label>
+                                <label class="form-label fw-semibold small" for="notes">@(cur.ProjectId is null ? "Notizen" : "Stand des Projekts")</label>
                                 <textarea id="notes" class="form-control mb-1" rows="6" readonly="@(!_p.CanEdit)" value="@_notes" @oninput="OnNotes"></textarea>
                                 <div class="small text-muted mb-3" style="min-height:1.2em;">@_saveState</div>
 
@@ -190,7 +207,7 @@
 
                                 <div class="border-top pt-3">
                                     <div class="d-flex justify-content-between align-items-center mb-2">
-                                        <h3 class="h6 mb-0">Aufgaben aus diesem Punkt</h3>
+                                        <h3 class="h6 mb-0">Aufgaben aus diesem Punkt@(cur.ProjectId is null ? "" : " (gehören zum Projekt)")</h3>
                                         <a href="/fuehrungskreis/aufgaben" class="small">alle Aufgaben</a>
                                     </div>
                                     @foreach (var t in cur.Tasks)
@@ -441,6 +458,22 @@
         await Load();
     }
 
+    private async Task FromProject(int projectId)
+    {
+        try { await Http.PostAsync($"client-api/leadership/protocols/{Id}/items/from-project/{projectId}", null); } catch { }
+        await Load();
+    }
+
+    private RenderFragment ProjectBadge(ItemDto it) => __builder =>
+    {
+        if (it.ProjectId is int pid)
+        {
+            <a href="/fuehrungskreis/projekte?open=@pid" class="badge text-decoration-none" style="background:#E6F4EA;color:#1E7A3C;">
+                <i class="bi bi-kanban me-1" aria-hidden="true"></i>Projekt@(it.ProjectStatus is string ps ? " · " + LeadershipProjects.StatusLabel(ps) : "")
+            </a>
+        }
+    };
+
     private async Task FromTask(int taskId)
     {
         try { await Http.PostAsync($"client-api/leadership/protocols/{Id}/items/from-task/{taskId}", null); } catch { }
@@ -575,11 +608,13 @@
 
     private record MemberDto(int Id, string Name, int Circle);
     private record TaskMini(int Id, string Title, string? Assignee, DateTime? Due, bool Done);
-    private record ItemDto(int Id, string Title, int? OwnerId, string? Owner, string Notes, string Decision, string Status, bool FromTask, bool FixedItem, List<TaskMini> Tasks, int Section = 0, string? Topic = null, string? Area = null);
+    private record ItemDto(int Id, string Title, int? OwnerId, string? Owner, string Notes, string Decision, string Status, bool FromTask, bool FixedItem, List<TaskMini> Tasks, int Section = 0, string? Topic = null, string? Area = null,
+        int? ProjectId = null, string? Project = null, string? ProjectStatus = null);
+    private record ProjectMini(int Id, string Title, string Status, string? Owner, DateTime? Due, bool Overdue);
     private record TopicMini(int Id, string Title, int Kind, int Circle);
     private record OpenTaskDto(int Id, string Title, string? Assignee, DateTime? Due, bool Overdue);
     private record AttendanceDto(int MemberId, string Name, int State);
     private record ProtocolDto(int Id, int EventId, string? Title, DateTime? Start, string? Location, int? MinutesBefore, int Circle, string CircleLabel,
-        string Status, DateTime? StartedAt, DateTime? ClosedAt, string? ClosedBy, bool CanEdit, int? KeeperId, string? Keeper, bool CanManage, List<ItemDto> Items, List<OpenTaskDto> OpenTasks, List<AttendanceDto>? Attendance, List<TopicMini>? Topics = null);
+        string Status, DateTime? StartedAt, DateTime? ClosedAt, string? ClosedBy, bool CanEdit, int? KeeperId, string? Keeper, bool CanManage, List<ItemDto> Items, List<OpenTaskDto> OpenTasks, List<AttendanceDto>? Attendance, List<TopicMini>? Topics = null, List<ProjectMini>? Projects = null);
     private record CloseDto(bool Ok, bool Mailed, int Recipients);
 }
